@@ -138,9 +138,9 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
     LaunchedEffect(state.messages.size, state.sending) { if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(color = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.life_easy_logo), contentDescription = null, modifier = Modifier.size(28.dp))
+                AiAvatar(active = state.sending, size = 56.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(if (state.hasProvider) "AI সংযুক্ত (${state.keys}টি কী) · /help" else "AI যুক্ত নেই", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 if (speakOn) TextButton(onClick = { vm.stopSpeaking() }) { Text("🔇") }
@@ -152,7 +152,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
             items(state.messages) { m ->
                 val mine = m.role == "user"
                 Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Surface(shape = MaterialTheme.shapes.medium, color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
+                    Surface(shape = MaterialTheme.shapes.large, color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (mine) 0.7f else 0.35f))) {
                         SelectionContainer { Text(m.content, Modifier.padding(10.dp).widthIn(max = 300.dp)) }
                     }
                 }
@@ -162,7 +162,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
         state.error?.let { SelectionContainer { Text("${it.message} ${it.fix}", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) } }
         state.notice?.let { n -> SelectionContainer { Text(n, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall) } }
         state.pending?.let { p ->
-            Card(Modifier.fillMaxWidth().padding(8.dp)) {
+            GlassCard(Modifier.fillMaxWidth().padding(8.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("নিশ্চিত করুন", style = MaterialTheme.typography.titleSmall)
                     Text(p.summary)
@@ -208,7 +208,7 @@ fun MemoryScreen(vm: MainViewModel) {
     if (mem.isEmpty()) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("এখনো কিছু মনে রাখা হয়নি। বলুন: \"মনে রেখো, আমি …\"") }; return }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(mem, key = { it.id }) { m ->
-            Card(Modifier.fillMaxWidth()) {
+            GlassCard(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("${m.key} (${m.type})", style = MaterialTheme.typography.titleSmall); Text(m.value) }
                     TextButton(onClick = { vm.deleteMemory(m.id) }) { Text("মুছুন") }
@@ -261,7 +261,7 @@ fun DocumentsScreen(vm: MainViewModel) {
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         driveMsg?.let { m ->
             item {
-                Card(Modifier.fillMaxWidth()) {
+                GlassCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(m.text)
                         m.link?.let { link -> TextButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link))) } }) { Text("Google-এ খুলুন") } }
@@ -271,7 +271,7 @@ fun DocumentsScreen(vm: MainViewModel) {
         }
         item { OutlinedButton(onClick = { vm.zipAll() }) { Text("সব ফাইল ZIP করুন") } }
         items(docs, key = { it.name }) { d ->
-            Card(Modifier.fillMaxWidth()) {
+            GlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text(d.name, style = MaterialTheme.typography.titleSmall)
                     Text("${d.sizeKb} KB · ${fmtTime(d.modified)}", style = MaterialTheme.typography.bodySmall)

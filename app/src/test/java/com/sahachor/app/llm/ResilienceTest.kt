@@ -66,3 +66,35 @@ class ResilienceTest {
 
     @Test fun http404MeansModelMissing() = assertTrue(Http.classify(404, "") is LlmError.NoModel)
 }
+
+class RetryTest {
+    private fun err(e: LlmError): Result<String> = Result.failure(LlmException(e))
+
+    @Test fun busyServerIsRetriedUntilItAnswers() = kotlinx.coroutines.runBlocking {
+        var calls = 0
+        val waits = mutableListOf<Int>()
+        val r = Retry.run(listOf(0L, 0L, 0L), onWait = { n, _, _ -> waits += n }) {
+            calls++
+            if (calls < 3) err(LlmError.Server) else Result.success("ok")
+        }
+        assertEquals("ok", r.getOrNull()); assertEquals(3, calls); assertEquals(listOf(1, 2), waits)
+    }
+
+    @Test fun realProblemsAreNeverRetried() = kotlinx.coroutines.runBlocking {
+        var calls = 0
+        val r = Retry.run(listOf(0L, 0L)) { calls++; err(LlmError.InvalidKey) }
+        assertEquals(1, calls); assertTrue(r.isFailure)
+        calls = 0
+        Retry.run(listOf(0L, 0L)) { calls++; err(LlmError.Offline("DNS")) }
+        assertEquals(1, calls)
+    }
+
+    @Test fun rateLimitUsesAllWaitsButATimeoutOnlyOnce() = kotlinx.coroutines.runBlocking {
+        var calls = 0
+        Retry.run(listOf(0L, 0L, 0L)) { calls++; err(LlmError.RateLimit) }
+        assertEquals(4, calls)
+        calls = 0
+        Retry.run(listOf(0L, 0L, 0L)) { calls++; err(LlmError.Offline("TIMEOUT")) }
+        assertEquals(2, calls)
+    }
+}

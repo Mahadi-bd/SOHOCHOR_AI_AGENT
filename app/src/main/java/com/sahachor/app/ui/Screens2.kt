@@ -114,7 +114,7 @@ fun VaultScreen(vm: MainViewModel) {
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(items, key = { it.id }) { item ->
-                    Card(Modifier.fillMaxWidth()) {
+                    GlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text("🔒 ${item.name}", style = MaterialTheme.typography.titleSmall)
                             Text("${sizeText(item.size)} · ${dateText(item.addedAt)}", style = MaterialTheme.typography.bodySmall)
@@ -161,7 +161,7 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
         SectionTitle("AI কী")
         if (keys.isEmpty()) Text("কোনো কী যোগ করা নেই।", style = MaterialTheme.typography.bodySmall)
         keys.forEach { cfg ->
-            Card(Modifier.fillMaxWidth()) {
+            GlassCard(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${cfg.type.label} · ${maskKey(cfg.apiKey)}", style = MaterialTheme.typography.titleSmall)
@@ -174,7 +174,7 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
         OutlinedButton(onClick = onAddKey) { Text("কী যোগ করুন") }
 
         SectionTitle("LIFE EASY Pro")
-        Card(Modifier.fillMaxWidth()) {
+        GlassCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (pro) {
                     Text("✅ চালু আছে: ডকুমেন্টে LIFE EASY লোগো ও নাম থাকে না।")
@@ -201,8 +201,8 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
 
         SectionTitle("চেহারা")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("system" to "সিস্টেম", "light" to "হালকা", "dark" to "গাঢ়").forEach { (v, label) ->
-                FilterChip(selected = themeMode == v, onClick = { s.setThemeMode(v) }, label = { Text(label) })
+            listOf("neon" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম").forEach { (v, label) ->
+                FilterChip(selected = themeMode == v || (v == "neon" && themeMode == "dark"), onClick = { s.setThemeMode(v) }, label = { Text(label) })
             }
         }
         Text("ডকুমেন্টের রং (PDF, Word, স্লাইড…)", style = MaterialTheme.typography.bodyMedium)

@@ -33,13 +33,12 @@ fun ThinkingIndicator(status: String, elapsedSec: Int, onStop: () -> Unit) {
         else -> ""
     }
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                Spinner3D(Modifier.fillMaxSize(), MaterialTheme.colorScheme.primary)
-                Image(painterResource(R.drawable.life_easy_logo), contentDescription = null, modifier = Modifier.size(26.dp).offset(y = bob.dp))
+                AiAvatar(active = true, size = 56.dp, allow3d = false)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

@@ -44,8 +44,8 @@ class MainActivity : FragmentActivity() {
         }
         setContent {
             val mode by app.settings.themeMode.collectAsState()
-            val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+            val neon = when (mode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true } // "neon" and the old "dark" both mean the neon look
+            MaterialTheme(colorScheme = if (neon) neonScheme() else lightColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     val vm: MainViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
@@ -54,9 +54,13 @@ class MainActivity : FragmentActivity() {
                     val locked by app.session.appLocked.collectAsState()
                     var onboarding by rememberSaveable { mutableStateOf(!app.router.hasProvider()) }
                     var tab by rememberSaveable { mutableStateOf(0) } // 0 chat, 1 tasks, 2 documents, 3 vault, 4 settings, 5 memory (inside settings)
+                    var splashDone by rememberSaveable { mutableStateOf(false) }
                     LaunchedEffect(tab) { if (tab != 3) vm.lockVault() } // leaving the vault locks it again
 
-                    if (locked) {
+                    AppBackground {
+                    if (!splashDone) {
+                        Splash { splashDone = true }
+                    } else if (locked) {
                         LockScreen(vm)
                     } else {
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -74,12 +78,13 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
                             }
-                            if (!onboarding) NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                            if (!onboarding) NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0), containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
                                 listOf("💬" to "চ্যাট", "✅" to "কাজ", "📄" to "ডকুমেন্ট", "🔒" to "ভল্ট", "⚙️" to "সেটিংস").forEachIndexed { i, (icon, label) ->
                                     NavigationBarItem(selected = tab == i || (i == 4 && tab == 5), onClick = { tab = i }, icon = { Text(icon) }, label = { Text(label) })
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

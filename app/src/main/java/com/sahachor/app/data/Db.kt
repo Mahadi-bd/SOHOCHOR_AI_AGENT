@@ -67,13 +67,23 @@ data class WatchItem(
     val subject: String?, val itemDate: String?, val summary: String?, val discoveredAt: Long, val notified: Boolean, val baseline: Boolean,
 )
 
+/** One line per check: what was really read and found (or why it failed). This is the proof the watcher does real work. */
+@Entity(tableName = "watch_log")
+data class WatchLog(@PrimaryKey(autoGenerate = true) val id: Long = 0, val siteId: Long, val ts: Long, val ok: Boolean, val message: String)
+
 @Dao interface WatchDao {
+    @Insert suspend fun insertLog(l: WatchLog)
+    @Query("SELECT * FROM watch_log ORDER BY id DESC LIMIT :n") fun recentLogs(n: Int): Flow<List<WatchLog>>
+    @Query("SELECT * FROM watch_log WHERE siteId = :id ORDER BY id DESC LIMIT 1") suspend fun lastLog(id: Long): WatchLog?
+    @Query("DELETE FROM watch_log WHERE siteId = :id") suspend fun deleteLogsOf(id: Long)
+    @Query("DELETE FROM watch_log WHERE siteId = :id AND id NOT IN (SELECT id FROM watch_log WHERE siteId = :id ORDER BY id DESC LIMIT 30)") suspend fun pruneLogs(id: Long)
     @Insert suspend fun insertSite(s: WatchSite): Long
     @Update suspend fun updateSite(s: WatchSite)
     @Query("DELETE FROM watch_sites WHERE id = :id") suspend fun deleteSite(id: Long)
     @Query("DELETE FROM watch_items WHERE siteId = :id") suspend fun deleteItemsOf(id: Long)
     @Query("SELECT * FROM watch_sites ORDER BY id DESC") fun sites(): Flow<List<WatchSite>>
     @Query("SELECT * FROM watch_sites WHERE active = 1") suspend fun activeSites(): List<WatchSite>
+    @Query("SELECT * FROM watch_sites ORDER BY id") suspend fun allSites(): List<WatchSite>
     @Query("SELECT * FROM watch_sites ORDER BY id") suspend fun allSites(): List<WatchSite>
     @Query("SELECT * FROM watch_sites WHERE id = :id") suspend fun siteById(id: Long): WatchSite?
     @Query("SELECT * FROM watch_sites WHERE url = :url LIMIT 1") suspend fun siteByUrl(url: String): WatchSite?
@@ -91,7 +101,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [Conversation::class, Message::class, Memory::class, TaskItem::class, AuditLog::class, WatchSite::class, WatchItem::class], version = 2, exportSchema = false)
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `watch_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `siteId` INTEGER NOT NULL, `ts` INTEGER NOT NULL, `ok` INTEGER NOT NULL, `message` TEXT NOT NULL)")
+    }
+}
+
+@Database(entities = [Conversation::class, Message::class, Memory::class, TaskItem::class, AuditLog::class, WatchSite::class, WatchItem::class, WatchLog::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chat(): ChatDao
     abstract fun memory(): MemoryDao
@@ -109,7 +125,7 @@ abstract class AppDatabase : RoomDatabase() {
                 System.loadLibrary("sqlcipher")
                 val db = Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
                     .openHelperFactory(SupportOpenHelperFactory(passphrase))
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                 db.openHelper.writableDatabase // force open now so a wrong key fails here, not later in the UI
                 db

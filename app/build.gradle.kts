@@ -13,7 +13,8 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.2.0"
+        versionName = "0.3.0"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // keeps the APK smaller; covers nearly all real phones
     }
     // A fixed debug key means every CI build is signed the same, so each new APK installs over the previous one.
     signingConfigs {
@@ -54,6 +55,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("org.jsoup:jsoup:1.18.1") // reads web pages and finds links
+    implementation("com.google.android.filament:filament-android:1.56.0") // 3D .glb models (the bird, the Earth)
+    implementation("com.google.android.filament:gltfio-android:1.56.0")
+    implementation("com.google.android.filament:filament-utils-android:1.56.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1") // background site checks
     implementation("com.android.billingclient:billing-ktx:7.1.1") // paid tier (Google Play Billing)
     implementation("com.google.android.gms:play-services-auth:21.2.0") // Google sign-in consent for Drive

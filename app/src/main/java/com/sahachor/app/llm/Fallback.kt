@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -74,4 +75,24 @@ object ModelProbe {
 
     suspend fun probeAll(c: LlmClient, key: String, models: List<String>): List<ProbeResult> =
         coroutineScope { models.map { m -> async { probe(c, key, m) } }.awaitAll() }
+}
+
+/** Waits and tries again when the provider is only busy or briefly unreachable; real problems (bad key, no credit) are never retried. */
+object Retry {
+    fun isTransient(e: LlmError): Boolean =
+        e is LlmError.Server || e is LlmError.RateLimit || (e is LlmError.Offline && e.reason != "DNS" && e.reason != "SSL")
+
+    /** A slow timeout is retried only once (each attempt can take a minute); busy and rate-limit errors use every delay. */
+    suspend fun <T> run(delaysMs: List<Long>, onWait: (attempt: Int, total: Int, error: LlmError) -> Unit = { _, _, _ -> }, call: suspend () -> Result<T>): Result<T> {
+        var result = call()
+        for ((i, wait) in delaysMs.withIndex()) {
+            val err = (result.exceptionOrNull() as? LlmException)?.error ?: return result
+            if (!isTransient(err)) return result
+            if (err is LlmError.Offline && i >= 1) return result
+            onWait(i + 1, delaysMs.size, err)
+            delay(wait)
+            result = call()
+        }
+        return result
+    }
 }

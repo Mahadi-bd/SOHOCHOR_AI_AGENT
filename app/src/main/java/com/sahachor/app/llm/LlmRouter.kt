@@ -25,7 +25,15 @@ class LlmRouter(private val store: SecretStore, private val clients: (ProviderTy
     @Synchronized
     fun remove(type: ProviderType) { configs = configs.filterNot { it.type == type }; save() }
 
-    override suspend fun chat(system: String?, messages: List<ChatMsg>): Result<String> {
+    /** Set by the UI to show "trying again…" while the router waits for a busy provider. */
+    @Volatile var onRetry: ((String) -> Unit)? = null
+
+    override suspend fun chat(system: String?, messages: List<ChatMsg>): Result<String> =
+        Retry.run(listOf(2_000L, 6_000L, 12_000L), onWait = { n, total, _ ->
+            onRetry?.invoke("প্রোভাইডারের সার্ভার ব্যস্ত বা সংযোগে সমস্যা; একটু অপেক্ষা করে আবার চেষ্টা করছি ($n/$total)…")
+        }) { chatOnce(system, messages) }
+
+    private suspend fun chatOnce(system: String?, messages: List<ChatMsg>): Result<String> {
         val active = configs.filter { it.valid }
         if (active.isEmpty()) return Result.failure(LlmException(LlmError.NoProvider))
         var last: LlmError = LlmError.NoProvider

@@ -40,9 +40,11 @@ class WatchListTool(private val dao: WatchDao) : Tool {
         val sites = dao.allSites()
         if (sites.isEmpty()) return ToolResult(true, "no sites are watched yet")
         val fmt = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
-        return ToolResult(true, sites.joinToString("\n") { s ->
-            "#${s.id} ${s.name} (${s.url}) goal: ${s.goal}; every ${s.intervalMin} min; last check: ${s.lastChecked?.let { fmt.format(Date(it)) } ?: "not yet"}" + if (s.baselined) "" else "; first scan pending"
-        })
+        val lines = sites.map { s ->
+            val last = dao.lastLog(s.id)?.message ?: "no check yet"
+            "#${s.id} ${s.name} (${s.url}) goal: ${s.goal}; every ${s.intervalMin} min; last check: ${s.lastChecked?.let { fmt.format(Date(it)) } ?: "not yet"}; result: $last" + if (s.baselined) "" else "; first scan pending"
+        }
+        return ToolResult(true, lines.joinToString("\n"))
     }
 }
 

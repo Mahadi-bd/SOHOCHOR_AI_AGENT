@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.sahachor.app.watch.WatchEngine
+import com.sahachor.app.watch.CheckSummary
 import com.sahachor.app.watch.WatchScheduler
 
 data class SetupUi(val busy: Boolean = false, val connected: Boolean = false, val errorMessage: String? = null, val errorFix: String? = null)
@@ -75,6 +76,12 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     val watchSites: StateFlow<List<WatchSite>> = _watchSites
     private val _watchItems = MutableStateFlow<List<WatchItem>>(emptyList())
     val watchItems: StateFlow<List<WatchItem>> = _watchItems
+    private val _watchLogs = MutableStateFlow<List<WatchLog>>(emptyList())
+    val watchLogs: StateFlow<List<WatchLog>> = _watchLogs
+    private val _watchProgress = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val watchProgress: StateFlow<Map<Long, String>> = _watchProgress
+    private val _watchReport = MutableStateFlow<Pair<Long, String>?>(null)
+    val watchReport: StateFlow<Pair<Long, String>?> = _watchReport
     private val _watchMessage = MutableStateFlow<String?>(null)
     val watchMessage: StateFlow<String?> = _watchMessage
     private val _vaultItems = MutableStateFlow<List<VaultItem>>(emptyList())
@@ -90,6 +97,7 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     private val localMessages = mutableListOf<Message>() // only used when the DB is unavailable
 
     init {
+        app.router.onRetry = { s -> _chat.update { it.copy(status = s) } }
         viewModelScope.launch { bootstrap() }
         refreshDocuments()
     }
@@ -111,6 +119,7 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
             launch { d.memory().all().collect { _memories.value = it } }
             launch { d.watch().sites().collect { _watchSites.value = it } }
             launch { d.watch().recentItems(60).collect { _watchItems.value = it } }
+            launch { d.watch().recentLogs(300).collect { _watchLogs.value = it } }
             d.chat().messages(id).collect { list -> _chat.update { it.copy(messages = list) } }
         }
     }
@@ -170,13 +179,64 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
 
     fun removeWatch(id: Long) {
         val d = db ?: return
-        viewModelScope.launch { d.watch().deleteItemsOf(id); d.watch().deleteSite(id) }
+        viewModelScope.launch { d.watch().deleteItemsOf(id); d.watch().deleteLogsOf(id); d.watch().deleteSite(id) }
+    }
+
+    private fun uiWatchEngine(d: AppDatabase) = WatchEngine(app, d.watch(), app.router, { t, x, u, i -> Notifier.showWatch(app, i, t, x, u) }) { id, text ->
+        _watchProgress.update { it + (id to text) }
+    }
+
+    /** Runs one real check here in the app with live progress. mode: check | diagnose | test. */
+    fun runWatch(siteId: Long, mode: String) {
+        val d = db ?: return
+        if (_watchProgress.value.containsKey(siteId)) return
+        _watchProgress.update { it + (siteId to "শুরু হচ্ছে…") }
+        viewModelScope.launch {
+            try {
+                val site = d.watch().siteById(siteId) ?: return@launch
+                val engine = uiWatchEngine(d)
+                val text = when (mode) {
+                    "diagnose" -> engine.diagnose(site)
+                    "test" -> engine.testLatest(site)
+                    else -> engine.checkSite(site).message
+                }
+                _watchReport.value = Pair(siteId, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _watchReport.value = Pair(siteId, "❌ ত্রুটি: ${e.javaClass.simpleName}")
+            } finally {
+                _watchProgress.update { it - siteId }
+            }
+        }
     }
 
     fun checkWatchNow() {
-        WatchScheduler.runNow(app, force = true)
-        _watchMessage.value = "সব সাইট এখনই চেক শুরু হয়েছে। নতুন কিছু পেলে নোটিফিকেশন আসবে।"
+        val d = db ?: return
+        viewModelScope.launch {
+            val sites = d.watch().allSites()
+            if (sites.isEmpty()) { _watchMessage.value = "কোনো সাইট নেই।"; return@launch }
+            _watchMessage.value = "সব সাইট চেক হচ্ছে… প্রতিটার নিচে ফল দেখাবে।"
+            for (s in sites) runWatchAndWait(d, s.id)
+            _watchMessage.value = "সব সাইটের চেক শেষ। প্রতিটা সাইটের নিচে ফল দেখুন।"
+        }
     }
+
+    private suspend fun runWatchAndWait(d: AppDatabase, id: Long) {
+        _watchProgress.update { it + (id to "শুরু হচ্ছে…") }
+        try {
+            val site = d.watch().siteById(id) ?: return
+            uiWatchEngine(d).checkSite(site)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            /* the failure is already visible in the log of that site */
+        } finally {
+            _watchProgress.update { it - id }
+        }
+    }
+
+    fun clearWatchReport() { _watchReport.value = null }
 
     fun refreshKeys() { _keyList.value = app.router.providers() }
 

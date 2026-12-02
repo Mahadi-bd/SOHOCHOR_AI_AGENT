@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class AppSettings(ctx: Context) {
     private val prefs = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    val themeMode = MutableStateFlow(prefs.getString("theme", "system") ?: "system") // system | light | dark
+    val themeMode = MutableStateFlow(prefs.getString("theme", "neon") ?: "neon") // neon | light | system (old value "dark" also means neon)
     val docTheme = MutableStateFlow(prefs.getString("doc_theme", "auto") ?: "auto")    // auto | blue | green | ...
     val appLock = MutableStateFlow(prefs.getBoolean("app_lock", false))
     val secureScreen = MutableStateFlow(prefs.getBoolean("secure_screen", false))
