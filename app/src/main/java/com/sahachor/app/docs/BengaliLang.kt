@@ -95,8 +95,8 @@ object BengaliLang {
         fun p(t: String) = polishText(t, register, st)
         val blocks = spec.blocks.map { b ->
             when (b) {
-                is Block.Heading -> Block.Heading(p(b.text))
-                is Block.Para -> Block.Para(p(b.text))
+                is Block.Heading -> Block.Heading(p(b.text), b.align)
+                is Block.Para -> Block.Para(p(b.text), b.align, b.style)
                 is Block.Bullets -> Block.Bullets(b.items.map { p(it) })
                 is Block.Table -> Block.Table(b.rows.map { r -> r.map { p(it) } })
             }

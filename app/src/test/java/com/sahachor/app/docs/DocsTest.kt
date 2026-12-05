@@ -239,4 +239,41 @@ class DocsTest {
         assertFalse(Entitlements.isPro)
         assertTrue(Branding.enabled())
     }
+
+    @Test fun sectionsCarryAlignmentAndStyleWithSensibleDefaults() {
+        val spec = SpecParser.doc(JSONObject("""{"title":"চিঠি","sections":[
+            {"body":"০১ ডিসেম্বর ২০২৬","align":"right"},
+            {"body":"বিষয়: ছুটির আবেদন","style":"subject"},
+            {"body":"সম্মানিত মহোদয়","align":"JUSTIFY","style":"nonsense"},
+            {"body":"আপনার বিশ্বস্ত","style":"signature"}]}"""))!!
+        val p = spec.blocks.filterIsInstance<Block.Para>()
+        assertEquals(listOf("right", "", "justify", ""), p.map { it.align })
+        assertEquals(listOf("normal", "subject", "normal", "signature"), p.map { it.style })
+        assertEquals("center", DocLayout.resolvedAlign(p[1].align, p[1].style))
+        assertEquals("right", DocLayout.resolvedAlign(p[3].align, p[3].style))
+        assertEquals("left", DocLayout.resolvedAlign("", "normal"))
+    }
+
+    @Test fun wordFileFollowsAlignmentAndEmphasis() {
+        val spec = SpecParser.doc(JSONObject("""{"title":"চিঠি","theme":"green","sections":[
+            {"body":"তারিখ","align":"right"},{"body":"বিষয়","style":"subject"},{"body":"অনুচ্ছেদ","align":"justify"},
+            {"body":"গুরুত্বপূর্ণ","style":"callout"},{"body":"উক্তি","style":"quote"},{"body":"নাম","style":"signature"}]}"""))!!
+        val doc = String(unzip(DocxWriter.build(spec))["word/document.xml"]!!, Charsets.UTF_8)
+        assertTrue(doc.contains("<w:jc w:val=\"right\"/>") && doc.contains("<w:jc w:val=\"center\"/>") && doc.contains("<w:jc w:val=\"both\"/>"))
+        assertTrue(doc.contains("<w:u w:val=\"single\"/>"))
+        assertTrue(doc.contains("<w:pBdr><w:left") && doc.contains("w:fill=\"E8F7F0\""))
+        assertTrue(doc.contains("<w:i/>"))
+        assertWellFormed(doc.toByteArray())
+    }
+
+    @Test fun odtFollowsAlignmentAndEmphasis() {
+        val spec = SpecParser.doc(JSONObject("""{"title":"চিঠি","sections":[
+            {"heading":"শিরোনাম","heading_align":"center","body":"তারিখ","align":"right"},{"body":"বিষয়","style":"subject"},
+            {"body":"গুরুত্বপূর্ণ","style":"callout"},{"body":"নাম","style":"signature"}]}"""))!!
+        val content = String(unzip(OdtWriter.build(spec))["content.xml"]!!, Charsets.UTF_8)
+        assertTrue(content.contains("fo:text-align=\"right\"") && content.contains("fo:text-align=\"center\""))
+        assertTrue(content.contains("style:text-underline-style=\"solid\"") && content.contains("fo:background-color=\"#EAF1FF\""))
+        assertTrue(content.contains("PS_subject_center") && content.contains("PH_center"))
+        assertWellFormed(content.toByteArray())
+    }
 }

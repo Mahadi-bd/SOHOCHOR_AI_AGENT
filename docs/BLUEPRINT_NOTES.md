@@ -29,7 +29,13 @@ Nothing here changes the blueprint modules; each item extends one of them.
 | Bengali language polish for generated documents (spelling, danda spacing, one style per document, mixed sadhu/cholit report) and office-letter commands `/notice`, `/application`, `/letter`, `/order` | M4 Document Studio | `BengaliLang`, ideas from the owner's Python Bengali office document agent. Word-boundary rules were rebuilt for Bengali; tone rewriting was left out on purpose. |
 | Voice listens continuously (restarts itself after pauses) and reads the whole answer aloud in chunks | M12 Voice | `VoiceInput`, `SpeechText.chunks`. |
 
-## Planned UI/UX redesign (decided, not built yet)
+| Watch transparency: every check writes a plain-language log line (pages read, links found, new items, or the exact failure reason); "diagnose" (dry run) and "test" (real newest file, real notification) buttons; live progress | M14 | `WatchLog` table (DB version 3, migration keeps data), `WatchEngine.diagnose/testLatest`. |
+| Automatic retry when a provider is busy or briefly unreachable (2s, 6s, 12s waits; a timeout only once; bad key or no credit never) | LLM router | `Retry`, status text "আবার চেষ্টা করছি". |
+| Cyberpunk neon dark theme, glass cards, glowing orb avatar, opening splash | UI/UX redesign (first step) | `ui/Theme.kt` (all colours in `Neon`), `GlassCard`, `AiAvatar`, `Splash`. |
+| 3D bird: flies at launch and while the agent works, stands still when idle; Earth model later | M12 3D | Filament renderer (`GlbHost`). Drop `bird.glb` / `earth.glb` into `app/src/main/assets/models/`; without the file the flat logo is shown. |
+| Professional document layout chosen by the agent: alignment (left, center, right, justify) and styles (subject, callout, quote, signature) in PDF, Word and ODT | M4 | `DocLayout`; office-letter commands use it. |
+
+## Planned UI/UX redesign (first step done: see the rows above)
 Direction from the owner: a Cyberpunk-inspired neon dark UI with glassmorphism and a glowing orb AI avatar, plus a Planet Earth `.glb` 3D model that the owner will supply. All current screens (`ui/` package) are temporary. When the redesign starts: put colours, shapes and glass effects in one theme layer first, then restyle screen by screen; the orb replaces the bird/cube in `ThinkingIndicator`; the `.glb` goes through a model viewer (three.js in a web view or a native renderer).
 
 Next in the blueprint: the UI/UX redesign, 3D model viewer, native Google Docs editing, optional Telegram alerts for the watcher.

@@ -35,6 +35,30 @@ private fun odfPackage(mime: String, content: String, logo: Logo?): ByteArray {
     return bos.toByteArray()
 }
 
+/** Paragraph style for one (style, alignment) pair used in an ODT. */
+private fun odtParaStyle(name: String, style: String, align: String, pal: Pal): String {
+    var para = "fo:margin-bottom=\"0.2cm\" fo:line-height=\"140%\" fo:text-align=\"$align\""
+    var text = "fo:color=\"#1F2937\" fo:font-size=\"11pt\" style:font-size-complex=\"11pt\""
+    val bold = " fo:font-weight=\"bold\" style:font-weight-complex=\"bold\""
+    when (style) {
+        "bold" -> text += bold
+        "subject" -> {
+            para = "fo:margin-top=\"0.3cm\" fo:margin-bottom=\"0.3cm\" fo:text-align=\"$align\""
+            text += bold + " style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\""
+        }
+        "signature" -> {
+            para = "fo:margin-top=\"1cm\" fo:margin-bottom=\"0.1cm\" fo:text-align=\"$align\""
+            text += bold
+        }
+        "callout" -> para = "fo:margin-top=\"0.2cm\" fo:margin-bottom=\"0.3cm\" fo:padding=\"0.25cm\" fo:background-color=\"#${pal.light}\" fo:border-left=\"3pt solid #${pal.primary}\" fo:text-align=\"$align\""
+        "quote" -> {
+            para = "fo:margin-left=\"0.6cm\" fo:margin-bottom=\"0.2cm\" fo:padding-left=\"0.3cm\" fo:border-left=\"2pt solid #CBD5E1\" fo:text-align=\"$align\""
+            text = "fo:color=\"#6B7280\" fo:font-style=\"italic\" fo:font-size=\"11pt\" style:font-size-complex=\"11pt\""
+        }
+    }
+    return "<style:style style:name=\"$name\" style:family=\"paragraph\"><style:paragraph-properties $para/><style:text-properties $text/></style:style>"
+}
+
 /** OpenDocument Text (LibreOffice, Google Docs and Word can open it). Same design as the Word file. */
 object OdtWriter {
     fun build(spec: DocSpec, logo: Logo? = null): ByteArray {
@@ -54,6 +78,19 @@ object OdtWriter {
             """<style:style style:name="CN" style:family="table-cell"><style:table-cell-properties fo:padding="0.12cm" fo:border="0.5pt solid #BFBFBF"/></style:style>""" +
             """<style:style style:name="PCellH" style:family="paragraph"><style:text-properties fo:color="#FFFFFF" fo:font-weight="bold" fo:font-size="10.5pt" style:font-weight-complex="bold"/></style:style>""" +
             """<style:style style:name="PCell" style:family="paragraph"><style:text-properties fo:color="#1F2937" fo:font-size="10.5pt"/></style:style>"""
+        val extraStyles = LinkedHashMap<String, String>()
+        fun paraStyle(style: String, align: String): String {
+            val a = DocLayout.resolvedAlign(align, style)
+            val name = "PS_${style}_$a"
+            extraStyles.getOrPut(name) { odtParaStyle(name, style, a, pal) }
+            return name
+        }
+        fun headingStyle(align: String): String {
+            val a = DocLayout.resolvedAlign(align, "normal")
+            val name = "PH_$a"
+            extraStyles.getOrPut(name) { """<style:style style:name="$name" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.5cm" fo:margin-bottom="0.2cm" fo:keep-with-next="always" fo:text-align="$a"/><style:text-properties fo:color="#$p" fo:font-size="16pt" fo:font-weight="bold" style:font-size-complex="16pt" style:font-weight-complex="bold"/></style:style>""" }
+            return name
+        }
         val body = StringBuilder()
         if (spec.branded) {
             val frame = if (useLogo != null) {
@@ -66,8 +103,8 @@ object OdtWriter {
         body.append("""<text:p text:style-name="PTitle">${xmlEscape(spec.title)}</text:p>""")
         var tableNo = 0
         for (b in spec.blocks) when (b) {
-            is Block.Heading -> body.append("""<text:h text:style-name="PH1" text:outline-level="1">${xmlEscape(b.text)}</text:h>""")
-            is Block.Para -> body.append("""<text:p text:style-name="PBody">${xmlEscape(b.text)}</text:p>""")
+            is Block.Heading -> body.append("""<text:h text:style-name="${headingStyle(b.align)}" text:outline-level="1">${xmlEscape(b.text)}</text:h>""")
+            is Block.Para -> body.append("""<text:p text:style-name="${paraStyle(b.style, b.align)}">${xmlEscape(b.text)}</text:p>""")
             is Block.Bullets -> b.items.forEach { body.append("""<text:p text:style-name="PBullet"><text:span text:style-name="TDot">•</text:span>  ${xmlEscape(it)}</text:p>""") }
             is Block.Table -> {
                 tableNo++
@@ -84,7 +121,8 @@ object OdtWriter {
                 body.append(t).append("</table:table>").append("""<text:p text:style-name="PBody"/>""")
             }
         }
-        val content = ODF_XML + """<office:document-content $ODF_NS office:version="1.2"><office:automatic-styles>$styles</office:automatic-styles><office:body><office:text>$body</office:text></office:body></office:document-content>"""
+        val extra = extraStyles.values.joinToString("")
+        val content = ODF_XML + """<office:document-content $ODF_NS office:version="1.2"><office:automatic-styles>$styles$extra</office:automatic-styles><office:body><office:text>$body</office:text></office:body></office:document-content>"""
         return odfPackage("application/vnd.oasis.opendocument.text", content, useLogo)
     }
 }

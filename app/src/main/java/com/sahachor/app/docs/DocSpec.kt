@@ -3,8 +3,10 @@ package com.sahachor.app.docs
 import org.json.JSONObject
 
 sealed class Block {
-    data class Heading(val text: String) : Block()
-    data class Para(val text: String) : Block()
+    /** align "" means the default for the block (left). */
+    data class Heading(val text: String, val align: String = "") : Block()
+    /** style: normal | bold | subject | callout | quote | signature. align "" lets the style decide (subject centred, signature right). */
+    data class Para(val text: String, val align: String = "", val style: String = "normal") : Block()
     data class Bullets(val items: List<String>) : Block()
     /** First row is the header. */
     data class Table(val rows: List<List<String>>) : Block()
@@ -15,6 +17,18 @@ data class Sheet(val name: String, val rows: List<List<String>>)
 data class SheetSpec(val title: String, val sheets: List<Sheet>, val theme: String = "blue")
 data class Slide(val title: String, val bullets: List<String>)
 data class DeckSpec(val title: String, val subtitle: String, val slides: List<Slide>, val theme: String = "blue", val branded: Boolean = true)
+
+/** How a paragraph is laid out. The AI chooses these per section, like a designer, and every format follows them. */
+object DocLayout {
+    val aligns = setOf("left", "center", "right", "justify")
+    val styles = setOf("normal", "bold", "subject", "callout", "quote", "signature")
+
+    fun align(raw: String?): String = raw?.trim()?.lowercase()?.takeIf { it in aligns } ?: ""
+    fun style(raw: String?): String = raw?.trim()?.lowercase()?.takeIf { it in styles } ?: "normal"
+
+    fun resolvedAlign(align: String, style: String): String =
+        if (align.isNotEmpty()) align else when (style) { "subject" -> "center"; "signature" -> "right"; else -> "left" }
+}
 
 data class Pal(val primary: String, val light: String)
 
@@ -37,8 +51,10 @@ object SpecParser {
         val blocks = mutableListOf<Block>()
         for (i in 0 until secs.length()) {
             val s = secs.optJSONObject(i) ?: continue
-            s.optString("heading").trim().takeIf { it.isNotEmpty() }?.let { blocks += Block.Heading(it) }
-            s.optString("body").split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { blocks += Block.Para(it) }
+            val align = DocLayout.align(s.optString("align"))
+            val style = DocLayout.style(s.optString("style"))
+            s.optString("heading").trim().takeIf { it.isNotEmpty() }?.let { blocks += Block.Heading(it, DocLayout.align(s.optString("heading_align"))) }
+            s.optString("body").split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { blocks += Block.Para(it, align, style) }
             val b = s.optJSONArray("bullets")
             if (b != null) {
                 val items = (0 until b.length()).map { b.optString(it).trim() }.filter { it.isNotEmpty() }

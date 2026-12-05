@@ -21,7 +21,8 @@ internal object Formats {
 class CreateDocumentTool(private val store: DocumentStore, private val themeOverride: () -> String? = { null }) : Tool {
     override val name = "create_document"
     override val help = "Create modern, styled files from ONE content. args: format or formats (list of pdf|docx|odt|xlsx|ods|csv|pptx), title, theme (blue|green|purple|orange|teal|red; pick one that suits the topic), register (cholit|sadhu|none: the Bengali style of the whole document, default cholit; never mix), zip (true to also bundle the created files into a ZIP). " +
-        "pdf/docx/odt: sections=[{heading, body, bullets:[...], table:[[header,...],[cell,...]]}]. " +
+        "pdf/docx/odt: sections=[{heading, body, bullets:[...], table:[[header,...],[cell,...]], align (left|center|right|justify), style (normal|bold|subject|callout|quote|signature)}]. " +
+        "Lay out documents like a professional designer: letters and applications get the date aligned right, the recipient left, the subject as style subject (centred, bold, underlined), body paragraphs justified, key facts or warnings as style callout, and the closing name as style signature (right). Reports use headings, short paragraphs, bullets and tables. " +
         "xlsx/ods/csv: sheets=[{name, rows:[[header,...],[cell,...]]}] (first row is the header; cells starting with = are formulas; csv uses the sheet named in args.sheet or the first). " +
         "pptx: subtitle, slides=[{title, bullets:[short points, max 6]}] (a title slide is added automatically). " +
         "xlsx/ods/csv files can be opened in Google Sheets from the ডকুমেন্ট tab"

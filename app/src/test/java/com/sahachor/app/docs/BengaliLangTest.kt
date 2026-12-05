@@ -57,4 +57,12 @@ class BengaliLangTest {
         val (p, _) = BengaliLang.polishDeck(deck, "cholit")
         assertEquals("জরুরি সভা", p.title); assertEquals("বেশি", p.subtitle); assertEquals(listOf("কাজ হবে"), p.slides[0].bullets)
     }
+
+    @Test fun layoutChoicesSurviveTheLanguagePolish() {
+        val doc = SpecParser.doc(JSONObject("""{"title":"চিঠি","sections":[{"heading":"ক","heading_align":"center","body":"বেশী","align":"right","style":"signature"}]}"""))!!
+        val (p, _) = BengaliLang.polishDoc(doc, "cholit")
+        val para = p.blocks.filterIsInstance<Block.Para>().single()
+        assertEquals("বেশি", para.text); assertEquals("right", para.align); assertEquals("signature", para.style)
+        assertEquals("center", p.blocks.filterIsInstance<Block.Heading>().single().align)
+    }
 }

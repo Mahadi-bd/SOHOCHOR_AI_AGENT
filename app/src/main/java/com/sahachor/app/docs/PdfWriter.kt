@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import java.io.OutputStream
@@ -54,25 +55,36 @@ object PdfWriter {
             y = M.toFloat()
         }
 
-        fun layoutOf(text: String, size: Float, bold: Boolean, color: Int, width: Int, mult: Float): StaticLayout {
+        fun layoutOf(text: String, size: Float, bold: Boolean, color: Int, width: Int, mult: Float, align: String = "left", underline: Boolean = false, italic: Boolean = false): StaticLayout {
             val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = size; this.color = color
-                typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                typeface = if (italic) Typeface.create(Typeface.DEFAULT, Typeface.ITALIC) else if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                isUnderlineText = underline
             }
-            return StaticLayout.Builder.obtain(text, 0, text.length, tp, width).setLineSpacing(0f, mult).build()
+            val b = StaticLayout.Builder.obtain(text, 0, text.length, tp, width).setLineSpacing(0f, mult)
+            when (align) {
+                "center" -> b.setAlignment(Layout.Alignment.ALIGN_CENTER)
+                "right" -> b.setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
+                "justify" -> b.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD)
+            }
+            return b.build()
         }
 
         /** Draws text line by line so a long paragraph flows across pages. */
-        fun draw(text: String, size: Float, bold: Boolean, color: Int, indent: Int, before: Float, after: Float, dot: Boolean = false) {
+        fun draw(text: String, size: Float, bold: Boolean, color: Int, indent: Int, before: Float, after: Float, dot: Boolean = false, align: String = "left", underline: Boolean = false, italic: Boolean = false, bar: Int = 0) {
             if (text.isBlank()) return
             val width = contentW - indent
-            val layout = layoutOf(text, size, bold, color, width, 1.3f)
+            val layout = layoutOf(text, size, bold, color, width, 1.3f, align, underline, italic)
             y += before
             for (i in 0 until layout.lineCount) {
                 val top = layout.getLineTop(i)
                 val bottom = layout.getLineBottom(i)
                 if (y + (bottom - top) > H - M - 14) newPage()
                 val c = page.canvas
+                if (bar != 0) {
+                    fill.color = bar
+                    c.drawRect(M + 4f, y, M + 7f, y + (bottom - top), fill)
+                }
                 if (dot && i == 0) {
                     fill.color = primary
                     c.drawCircle(M + 4f, y + (bottom - top) / 2f, 2.8f, fill)
@@ -87,16 +99,48 @@ object PdfWriter {
             y += after
         }
 
-        fun heading(text: String) {
-            val layout = layoutOf(text, 16f, true, primary, contentW - 12, 1.2f)
+        fun heading(text: String, align: String = "left") {
+            val centered = align == "center" || align == "right"
+            val layout = layoutOf(text, 16f, true, primary, if (centered) contentW else contentW - 12, 1.2f, align)
             val h = layout.height.toFloat()
             if (y + 14 + h + 40 > H - M) newPage()
             y += 14
             val c = page.canvas
+            if (!centered) {
+                fill.color = primary
+                c.drawRect(M.toFloat(), y, M + 4f, y + h, fill)
+            }
+            c.save(); c.translate(if (centered) M.toFloat() else M + 12f, y); layout.draw(c); c.restore()
+            y += h + 6
+        }
+
+        /** Highlighted box (key facts, warnings): tinted background with a coloured bar. */
+        fun callout(text: String, align: String) {
+            val pad = 10
+            val layout = layoutOf(text, 11.5f, false, ink, contentW - 2 * pad - 6, 1.3f, align)
+            val h = layout.height + 2f * pad
+            if (h > H - 2 * M) { draw(text, 11.5f, false, ink, 0, 0f, 6f, align = align); return }
+            if (y + h + 12 > H - M - 14) newPage()
+            y += 4f
+            val c = page.canvas
+            fill.color = light
+            c.drawRoundRect(RectF(M.toFloat(), y, (M + contentW).toFloat(), y + h), 8f, 8f, fill)
             fill.color = primary
             c.drawRect(M.toFloat(), y, M + 4f, y + h, fill)
-            c.save(); c.translate(M + 12f, y); layout.draw(c); c.restore()
-            y += h + 6
+            c.save(); c.translate((M + 6 + pad).toFloat(), y + pad); layout.draw(c); c.restore()
+            y += h + 10
+        }
+
+        fun paragraph(p: Block.Para) {
+            val a = DocLayout.resolvedAlign(p.align, p.style)
+            when (p.style) {
+                "bold" -> draw(p.text, 11.5f, true, ink, 0, 0f, 6f, align = a)
+                "subject" -> draw(p.text, 12.5f, true, ink, 0, 8f, 10f, align = a, underline = true)
+                "signature" -> draw(p.text, 11.5f, true, ink, 0, 22f, 2f, align = a)
+                "quote" -> draw(p.text, 11.5f, false, gray, 18, 2f, 8f, align = a, italic = true, bar = Color.parseColor("#CBD5E1"))
+                "callout" -> callout(p.text, a)
+                else -> draw(p.text, 11.5f, false, ink, 0, 0f, 6f, align = a)
+            }
         }
 
         fun table(rows: List<List<String>>) {
@@ -149,8 +193,8 @@ object PdfWriter {
         y = headerH + bandH + 22f
 
         for (b in spec.blocks) when (b) {
-            is Block.Heading -> heading(b.text)
-            is Block.Para -> draw(b.text, 11.5f, false, ink, 0, 0f, 6f)
+            is Block.Heading -> heading(b.text, DocLayout.resolvedAlign(b.align, "normal"))
+            is Block.Para -> paragraph(b)
             is Block.Bullets -> b.items.forEach { draw(it, 11.5f, false, ink, 16, 0f, 4f, dot = true) }
             is Block.Table -> table(b.rows)
         }

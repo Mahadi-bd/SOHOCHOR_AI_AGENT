@@ -85,9 +85,25 @@ object DocxWriter {
         return "<w:r>$props<w:t xml:space=\"preserve\">${xmlEscape(text)}</w:t></w:r>"
     }
 
-    private fun para(text: String, style: String? = null): String {
+    private fun jc(align: String) = when (align) { "center" -> "center"; "right" -> "right"; "justify" -> "both"; else -> "left" }
+
+    private fun para(text: String, style: String? = null, align: String = "left"): String {
         val st = if (style != null) "<w:pStyle w:val=\"$style\"/>" else ""
-        return "<w:p><w:pPr>$st</w:pPr>${run(text)}</w:p>"
+        val j = if (align != "left") "<w:jc w:val=\"${jc(align)}\"/>" else ""
+        return "<w:p><w:pPr>$st$j</w:pPr>${run(text)}</w:p>"
+    }
+
+    /** Alignment and the look of one body paragraph. Element order inside pPr/rPr follows the Word schema (checked in Word and LibreOffice). */
+    private fun styledPara(p: Block.Para, pal: Pal): String {
+        val j = "<w:jc w:val=\"${jc(DocLayout.resolvedAlign(p.align, p.style))}\"/>"
+        return when (p.style) {
+            "bold" -> """<w:p><w:pPr>$j</w:pPr>${run(p.text, "<w:b/><w:bCs/>")}</w:p>"""
+            "subject" -> """<w:p><w:pPr><w:spacing w:before="200" w:after="200"/>$j</w:pPr>${run(p.text, "<w:b/><w:bCs/><w:u w:val=\"single\"/>")}</w:p>"""
+            "signature" -> """<w:p><w:pPr><w:spacing w:before="480" w:after="60"/>$j</w:pPr>${run(p.text, "<w:b/><w:bCs/>")}</w:p>"""
+            "callout" -> """<w:p><w:pPr><w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="${pal.primary}"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="${pal.light}"/><w:spacing w:before="120" w:after="160"/><w:ind w:left="200" w:right="120"/>$j</w:pPr>${run(p.text)}</w:p>"""
+            "quote" -> """<w:p><w:pPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="10" w:color="CBD5E1"/></w:pBdr><w:spacing w:before="80" w:after="120"/><w:ind w:left="360"/>$j</w:pPr>${run(p.text, "<w:i/><w:iCs/><w:color w:val=\"6B7280\"/>")}</w:p>"""
+            else -> """<w:p><w:pPr>$j</w:pPr>${run(p.text)}</w:p>"""
+        }
     }
 
     private fun bullet(text: String, pal: Pal): String =
@@ -120,8 +136,8 @@ object DocxWriter {
         if (spec.branded) body.append(brandParagraph(pal, logo))
         body.append(para(spec.title, "Title"))
         for (b in spec.blocks) when (b) {
-            is Block.Heading -> body.append(para(b.text, "Heading1"))
-            is Block.Para -> body.append(para(b.text))
+            is Block.Heading -> body.append(para(b.text, "Heading1", DocLayout.resolvedAlign(b.align, "normal")))
+            is Block.Para -> body.append(styledPara(b, pal))
             is Block.Bullets -> b.items.forEach { body.append(bullet(it, pal)) }
             is Block.Table -> body.append(table(b.rows, pal))
         }
