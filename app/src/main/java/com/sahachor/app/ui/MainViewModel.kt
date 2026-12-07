@@ -131,7 +131,7 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
             add(ZipDocumentsTool(app.documents)); addAll(PhoneTools.all(app))
             if (d != null) addAll(listOf(
                 WatchAddTool(d.watch(), app), WatchListTool(d.watch()), WatchRemoveTool(d.watch()), WatchCheckNowTool(app),
-                SearchSiteTool(WatchEngine(app, d.watch(), app.router) { t, x, u, i -> Notifier.showWatch(app, i, t, x, u) }),
+                SearchSiteTool(WatchEngine(app, d.watch(), app.router, notify = { t, x, u, i -> Notifier.showWatch(app, i, t, x, u) })),
                 CreateReminderTool(d, app.scheduler), ListTasksTool(d), CompleteTaskTool(d, app.scheduler),
                 DeleteTaskTool(d, app.scheduler), RememberTool(d), RecallTool(d),
             ))
@@ -182,9 +182,9 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
         viewModelScope.launch { d.watch().deleteItemsOf(id); d.watch().deleteLogsOf(id); d.watch().deleteSite(id) }
     }
 
-    private fun uiWatchEngine(d: AppDatabase) = WatchEngine(app, d.watch(), app.router, { t, x, u, i -> Notifier.showWatch(app, i, t, x, u) }) { id, text ->
+    private fun uiWatchEngine(d: AppDatabase) = WatchEngine(app, d.watch(), app.router, notify = { t, x, u, i -> Notifier.showWatch(app, i, t, x, u) }, progress = { id, text ->
         _watchProgress.update { it + (id to text) }
-    }
+    })
 
     /** Runs one real check here in the app with live progress. mode: check | diagnose | test. */
     fun runWatch(siteId: Long, mode: String) {

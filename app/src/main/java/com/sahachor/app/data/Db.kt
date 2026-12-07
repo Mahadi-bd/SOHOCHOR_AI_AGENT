@@ -84,7 +84,6 @@ data class WatchLog(@PrimaryKey(autoGenerate = true) val id: Long = 0, val siteI
     @Query("SELECT * FROM watch_sites ORDER BY id DESC") fun sites(): Flow<List<WatchSite>>
     @Query("SELECT * FROM watch_sites WHERE active = 1") suspend fun activeSites(): List<WatchSite>
     @Query("SELECT * FROM watch_sites ORDER BY id") suspend fun allSites(): List<WatchSite>
-    @Query("SELECT * FROM watch_sites ORDER BY id") suspend fun allSites(): List<WatchSite>
     @Query("SELECT * FROM watch_sites WHERE id = :id") suspend fun siteById(id: Long): WatchSite?
     @Query("SELECT * FROM watch_sites WHERE url = :url LIMIT 1") suspend fun siteByUrl(url: String): WatchSite?
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertItem(i: WatchItem): Long // -1 when the link is already known

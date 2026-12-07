@@ -23,7 +23,7 @@ class WatchWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         val db = app.dbDeferred.await() ?: return Result.success()
         val dao = db.watch()
         val force = inputData.getBoolean(KEY_FORCE, false)
-        val engine = WatchEngine(app, dao, app.router) { title, text, url, id -> Notifier.showWatch(app, id, title, text, url) }
+        val engine = WatchEngine(app, dao, app.router, notify = { title, text, url, id -> Notifier.showWatch(app, id, title, text, url) })
         val now = System.currentTimeMillis()
         for (site in dao.activeSites()) {
             if (!force && !LinkRules.isDue(site.lastChecked, site.intervalMin, now)) continue
