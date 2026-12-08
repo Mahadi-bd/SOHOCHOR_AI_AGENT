@@ -19,6 +19,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.sahachor.app.chat.AttachmentFormat
 import com.sahachor.app.google.GoogleAuth
 import com.sahachor.app.voice.VoiceInput
 import androidx.compose.ui.res.painterResource
@@ -106,6 +107,10 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
     val voiceAuto by vm.settings.voiceAutoSend.collectAsState()
     val speakOn by vm.settings.speakReplies.collectAsState()
     val voiceLang by vm.settings.voiceLang.collectAsState()
+    val activeConv by vm.activeConversation.collectAsState()
+    val projects by vm.projects.collectAsState()
+    var showHistory by remember { mutableStateOf(false) }
+    val attachPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> if (uris.isNotEmpty()) vm.addAttachments(uris) }
     fun startVoice() {
         voiceNote = null
         listening = true
@@ -142,9 +147,15 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 AiAvatar(active = state.sending, size = 56.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(if (state.hasProvider) "AI সংযুক্ত (${state.keys}টি কী) · /help" else "AI যুক্ত নেই", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.weight(1f)) {
+                    Text(activeConv?.title ?: "চ্যাট", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    val pn = projects.firstOrNull { it.id == activeConv?.projectId }?.name
+                    Text((if (state.hasProvider) "AI সংযুক্ত (${state.keys}টি কী)" else "AI যুক্ত নেই") + (pn?.let { " · 📁 $it" } ?: "") + " · /help", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
                 if (speakOn) TextButton(onClick = { vm.stopSpeaking() }) { Text("🔇") }
-                TextButton(onClick = onAddKey) { Text(if (state.hasProvider) "কী যোগ" else "কী যোগ করুন") }
+                TextButton(onClick = { showHistory = true }) { Text("🗂") }
+                TextButton(onClick = { vm.newChat() }) { Text("＋") }
+                if (!state.hasProvider) TextButton(onClick = onAddKey) { Text("কী যোগ করুন") }
             }
         }
         if (!state.dbReady) Text("সতর্কতা: এনক্রিপ্টেড ডেটাবেস খোলা যায়নি; চ্যাট, কাজ ও স্মৃতি সংরক্ষণ হবে না।", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
@@ -153,7 +164,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
                 val mine = m.role == "user"
                 Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                     Surface(shape = MaterialTheme.shapes.large, color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (mine) 0.7f else 0.35f))) {
-                        SelectionContainer { Text(m.content, Modifier.padding(10.dp).widthIn(max = 300.dp)) }
+                        SelectionContainer { Text(if (mine) AttachmentFormat.display(m.content) else m.content, Modifier.padding(10.dp).widthIn(max = 300.dp)) }
                     }
                 }
             }
@@ -175,13 +186,33 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
         }
         if (listening) Text("🎤 শুনছি… বলুন (${if (voiceLang.startsWith("bn")) "বাংলা" else "English"}) · শেষ হলে ⏹ চাপুন", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
         voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (state.attachments.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            state.attachments.forEachIndexed { i, n -> FilterChip(selected = true, onClick = { vm.removeAttachment(i) }, label = { Text("📎 ${n.take(24)} ✕") }) }
+        }
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("লিখুন বা 🎤 চেপে বলুন…") }, maxLines = 4)
+            OutlinedButton(onClick = { attachPicker.launch("*/*") }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("📎") }
+            Spacer(Modifier.width(6.dp))
+            OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("লিখুন, 🎤 বলুন বা 📎 ফাইল দিন…") }, maxLines = 4)
             Spacer(Modifier.width(6.dp))
             OutlinedButton(onClick = { onMicClick() }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(if (listening) "⏹" else "🎤") }
             Spacer(Modifier.width(6.dp))
-            Button(enabled = input.isNotBlank() && !state.sending && state.pending == null, onClick = { vm.send(input); input = "" }) { Text(if (state.sending) "…" else "পাঠান") }
+            Button(enabled = (input.isNotBlank() || state.attachments.isNotEmpty()) && !state.sending && state.pending == null, onClick = { vm.send(input); input = "" }) { Text(if (state.sending) "…" else "পাঠান") }
         }
+    }
+    if (showHistory) ChatHistoryDialog(vm) { showHistory = false }
+    state.secretText?.let { _ ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissSecret() },
+            title = { Text("⚠ এটা গোপন তথ্য মনে হচ্ছে") },
+            text = { Text("পাসওয়ার্ড, পিন বা কার্ড নম্বর AI-এর সার্ভারে পাঠালে তৃতীয় পক্ষের কাছে চলে যায় এবং চ্যাটের ইতিহাসেও থেকে যায়। শুধু এই ফোনের এনক্রিপ্টেড ভল্টে নোট হিসেবে রাখাই নিরাপদ।") },
+            confirmButton = { TextButton(onClick = { vm.saveSecretToVault() }) { Text("🔒 ভল্ট নোটে রাখুন") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.sendSecretAnyway() }) { Text("তবুও AI-কে পাঠান") }
+                    TextButton(onClick = { vm.dismissSecret() }) { Text("বাতিল") }
+                }
+            },
+        )
     }
 }
 
@@ -271,36 +302,44 @@ fun DocumentsScreen(vm: MainViewModel) {
         }
         item { OutlinedButton(onClick = { vm.zipAll() }) { Text("সব ফাইল ZIP করুন") } }
         items(docs, key = { it.name }) { d ->
+            var menu by remember { mutableStateOf(false) }
+            val icon = when (d.name.substringAfterLast('.').lowercase()) { "pdf" -> "📕"; "docx", "odt" -> "📘"; "xlsx", "ods", "csv" -> "📗"; "pptx" -> "📙"; "zip" -> "🗜"; else -> "📄" }
             GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(d.name, style = MaterialTheme.typography.titleSmall)
-                    Text("${d.sizeKb} KB · ${fmtTime(d.modified)}", style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
-                            vm.uriFor(d.name)?.let { uri ->
-                                runCatching {
-                                    ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(d.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                                }
-                            }
-                        }) { Text("খুলুন") }
-                        TextButton(onClick = {
-                            vm.uriFor(d.name)?.let { uri ->
-                                val send = Intent(Intent.ACTION_SEND).setType(mimeOf(d.name)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                runCatching { ctx.startActivity(Intent.createChooser(send, "শেয়ার করুন")) }
-                            }
-                        }) { Text("শেয়ার") }
-                        TextButton(onClick = { sendToDrive(d.name) }) { Text("Drive-এ পাঠান") }
-                        TextButton(onClick = { vm.moveDocumentToVault(d.name) }) { Text("ভল্টে রাখুন") }
-                        TextButton(onClick = { vm.deleteDocument(d.name) }) { Text("মুছুন") }
+                Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(icon, style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name.substringBeforeLast('.').replace('_', ' '), style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                        Text("${d.name.substringAfterLast('.').uppercase()} · ${d.sizeKb} KB · ${fmtTime(d.modified)}", style = MaterialTheme.typography.bodySmall)
                     }
-                    googleApp(d.name)?.let { (pkg, label) ->
-                        TextButton(onClick = {
-                            vm.uriFor(d.name)?.let { uri ->
-                                val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(d.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                val target = Intent(view).setPackage(pkg)
-                                if (runCatching { ctx.startActivity(target) }.isFailure) runCatching { ctx.startActivity(Intent.createChooser(view, "খুলুন")) }
+                    TextButton(onClick = {
+                        vm.uriFor(d.name)?.let { uri ->
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(d.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                        }
+                    }) { Text("খুলুন") }
+                    Box {
+                        TextButton(onClick = { menu = true }) { Text("⋮") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("শেয়ার") }, onClick = {
+                                menu = false
+                                vm.uriFor(d.name)?.let { uri ->
+                                    val send = Intent(Intent.ACTION_SEND).setType(mimeOf(d.name)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    runCatching { ctx.startActivity(Intent.createChooser(send, "শেয়ার করুন")) }
+                                }
+                            })
+                            googleApp(d.name)?.let { (pkg, label) ->
+                                DropdownMenuItem(text = { Text("$label-এ খুলুন") }, onClick = {
+                                    menu = false
+                                    vm.uriFor(d.name)?.let { uri ->
+                                        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(d.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        if (runCatching { ctx.startActivity(Intent(view).setPackage(pkg)) }.isFailure) runCatching { ctx.startActivity(Intent.createChooser(view, "খুলুন")) }
+                                    }
+                                })
                             }
-                        }) { Text("$label-এ খুলুন") }
+                            DropdownMenuItem(text = { Text("Google Drive-এ পাঠান") }, onClick = { menu = false; sendToDrive(d.name) })
+                            DropdownMenuItem(text = { Text("ভল্টে রাখুন") }, onClick = { menu = false; vm.moveDocumentToVault(d.name) })
+                            DropdownMenuItem(text = { Text("মুছুন") }, onClick = { menu = false; vm.deleteDocument(d.name) })
+                        }
                     }
                 }
             }

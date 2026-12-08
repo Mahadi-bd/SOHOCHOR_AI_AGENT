@@ -8,7 +8,10 @@ import kotlinx.coroutines.flow.Flow
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.io.File
 
-@Entity(tableName = "conversations") data class Conversation(@PrimaryKey(autoGenerate = true) val id: Long = 0, val title: String, val createdAt: Long)
+@Entity(tableName = "conversations") data class Conversation(@PrimaryKey(autoGenerate = true) val id: Long = 0, val title: String, val createdAt: Long, val projectId: Long? = null)
+
+/** A project groups chats and carries standing instructions that the agent follows in every chat of the project. */
+@Entity(tableName = "projects") data class Project(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val instructions: String, val createdAt: Long)
 
 @Entity(tableName = "messages", indices = [Index("conversationId")])
 data class Message(@PrimaryKey(autoGenerate = true) val id: Long = 0, val conversationId: Long, val role: String, val content: String, val createdAt: Long)
@@ -24,10 +27,28 @@ data class Memory(@PrimaryKey(autoGenerate = true) val id: Long = 0, val type: S
 @Dao interface ChatDao {
     @Insert suspend fun insertConversation(c: Conversation): Long
     @Query("SELECT id FROM conversations ORDER BY id LIMIT 1") suspend fun firstConversationId(): Long?
+    @Query("SELECT c.* FROM conversations c ORDER BY COALESCE((SELECT MAX(m.createdAt) FROM messages m WHERE m.conversationId = c.id), c.createdAt) DESC") fun conversations(): Flow<List<Conversation>>
+    @Query("SELECT * FROM conversations WHERE id = :id") suspend fun conversation(id: Long): Conversation?
+    @Query("SELECT c.id FROM conversations c ORDER BY COALESCE((SELECT MAX(m.createdAt) FROM messages m WHERE m.conversationId = c.id), c.createdAt) DESC LIMIT 1") suspend fun latestConversationId(): Long?
+    @Query("UPDATE conversations SET title = :title WHERE id = :id") suspend fun rename(id: Long, title: String)
+    @Query("UPDATE conversations SET projectId = :pid WHERE id = :id") suspend fun setProject(id: Long, pid: Long?)
+    @Query("UPDATE conversations SET projectId = NULL WHERE projectId = :pid") suspend fun clearProject(pid: Long)
+    @Query("DELETE FROM messages WHERE conversationId = :id") suspend fun deleteMessagesOf(id: Long)
+    @Query("DELETE FROM conversations WHERE id = :id") suspend fun deleteConversation(id: Long)
+    @Query("DELETE FROM conversations") suspend fun clearConversations()
+    @Query("SELECT COUNT(*) FROM messages WHERE conversationId = :id") suspend fun messageCount(id: Long): Int
+    @Query("SELECT * FROM messages WHERE content LIKE :q ORDER BY id DESC LIMIT 40") suspend fun searchMessages(q: String): List<Message>
     @Insert suspend fun insertMessage(m: Message): Long
     @Query("DELETE FROM messages") suspend fun clearMessages()
     @Query("SELECT * FROM messages WHERE conversationId = :cid ORDER BY id") fun messages(cid: Long): Flow<List<Message>>
     @Query("SELECT * FROM messages WHERE conversationId = :cid ORDER BY id DESC LIMIT :n") suspend fun lastMessages(cid: Long, n: Int): List<Message>
+}
+
+@Dao interface ProjectDao {
+    @Insert suspend fun insert(p: Project): Long
+    @Update suspend fun update(p: Project)
+    @Query("DELETE FROM projects WHERE id = :id") suspend fun delete(id: Long)
+    @Query("SELECT * FROM projects ORDER BY id DESC") fun all(): Flow<List<Project>>
 }
 
 @Dao interface MemoryDao {
@@ -58,6 +79,8 @@ data class Memory(@PrimaryKey(autoGenerate = true) val id: Long = 0, val type: S
 data class WatchSite(
     @PrimaryKey(autoGenerate = true) val id: Long = 0, val url: String, val name: String, val goal: String, val keywords: String,
     val intervalMin: Int, val lastChecked: Long?, val active: Boolean, val baselined: Boolean, val createdAt: Long,
+    /** notify: send a phone notification for new finds. mode: auto | documents | headlines. */
+    val notify: Boolean = true, val mode: String = "auto",
 )
 
 /** A document or link found on a watched site. baseline = it was already there when watching began (never announced). */
@@ -106,13 +129,23 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-@Database(entities = [Conversation::class, Message::class, Memory::class, TaskItem::class, AuditLog::class, WatchSite::class, WatchItem::class, WatchLog::class], version = 3, exportSchema = false)
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `conversations` ADD COLUMN `projectId` INTEGER")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `projects` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `instructions` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)")
+        db.execSQL("ALTER TABLE `watch_sites` ADD COLUMN `notify` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE `watch_sites` ADD COLUMN `mode` TEXT NOT NULL DEFAULT 'auto'")
+    }
+}
+
+@Database(entities = [Conversation::class, Message::class, Memory::class, TaskItem::class, AuditLog::class, WatchSite::class, WatchItem::class, WatchLog::class, Project::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chat(): ChatDao
     abstract fun memory(): MemoryDao
     abstract fun tasks(): TaskDao
     abstract fun audit(): AuditDao
     abstract fun watch(): WatchDao
+    abstract fun projects(): ProjectDao
 
     companion object {
         private const val NAME = "sahachor.db"
@@ -124,7 +157,7 @@ abstract class AppDatabase : RoomDatabase() {
                 System.loadLibrary("sqlcipher")
                 val db = Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
                     .openHelperFactory(SupportOpenHelperFactory(passphrase))
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 db.openHelper.writableDatabase // force open now so a wrong key fails here, not later in the UI
                 db

@@ -1,9 +1,13 @@
 package com.sahachor.app.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +20,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import com.sahachor.app.watch.LinkRules
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,16 +34,57 @@ private fun everyText(min: Int) = when {
     else -> "প্রতি $min মিনিটে"
 }
 
-/** Tasks and site watching share one tab for now. */
+/** The Home tab: what the agent found for you, your tasks, and the watched sites. */
 @Composable
-fun TasksHub(vm: MainViewModel) {
-    var section by rememberSaveable { mutableStateOf(0) }
+fun HomeHub(vm: MainViewModel, section: Int, onSection: (Int) -> Unit) {
+    val unseen by vm.unseenWatchItems.collectAsState()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = section == 0, onClick = { section = 0 }, label = { Text("✅ কাজ") })
-            FilterChip(selected = section == 1, onClick = { section = 1 }, label = { Text("👁 সাইট নজরদারি") })
+            FilterChip(selected = section == 0, onClick = { onSection(0) }, label = { Text("🏠 আপডেট" + if (unseen.isNotEmpty()) " (${unseen.size})" else "") })
+            FilterChip(selected = section == 1, onClick = { onSection(1) }, label = { Text("✅ কাজ") })
+            FilterChip(selected = section == 2, onClick = { onSection(2) }, label = { Text("👁 সাইট") })
         }
-        Box(Modifier.weight(1f)) { if (section == 0) TasksScreen(vm) else WatchScreen(vm) }
+        Box(Modifier.weight(1f)) {
+            when (section) {
+                0 -> UpdatesFeed(vm) { onSection(2) }
+                1 -> TasksScreen(vm)
+                else -> WatchScreen(vm)
+            }
+        }
+    }
+}
+
+/** Everything the watcher found, newest first. Items newer than the last visit carry a NEW badge. */
+@Composable
+fun UpdatesFeed(vm: MainViewModel, openSites: () -> Unit) {
+    val ctx = LocalContext.current
+    val items by vm.watchItems.collectAsState()
+    val sites by vm.watchSites.collectAsState()
+    val seenAtOpen = remember { vm.settings.watchSeenAt.value }
+    LaunchedEffect(items.size) { vm.markWatchSeen() }
+    val names = remember(sites) { sites.associate { it.id to it.name } }
+    LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (items.isEmpty()) {
+            item {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("এখনো কোনো আপডেট নেই", style = MaterialTheme.typography.titleSmall)
+                        Text(if (sites.isEmpty()) "কোনো সাইট দিন, এজেন্ট সেখান থেকে আপনার খোঁজা জিনিস (নতুন ডকুমেন্ট বা খবরের শিরোনাম) এনে এখানে দেখাবে।" else "সাইট দেখা হচ্ছে। কিছু পেলেই এখানে আসবে। সাইটের কার্ডে \"ডায়াগনস্টিক\" চাপলে দেখতে পাবেন সে এখন কী দেখছে।", style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = openSites) { Text(if (sites.isEmpty()) "＋ সাইট যোগ করুন" else "সাইটগুলো দেখুন") }
+                    }
+                }
+            }
+        }
+        items(items, key = { it.id }) { it2 ->
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text((if (it2.discoveredAt > seenAtOpen) "🆕 " else "") + (it2.subject ?: it2.title), style = MaterialTheme.typography.titleSmall)
+                    Text((names[it2.siteId] ?: "") + " · " + whenText(it2.discoveredAt) + (it2.itemDate?.let { d -> " · তারিখ: $d" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                    it2.summary?.let { s -> Text(s.take(300), style = MaterialTheme.typography.bodyMedium) }
+                    TextButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it2.url))) } }) { Text("খুলুন") }
+                }
+            }
+        }
     }
 }
 
@@ -45,7 +92,6 @@ fun TasksHub(vm: MainViewModel) {
 fun WatchScreen(vm: MainViewModel) {
     val ctx = LocalContext.current
     val sites by vm.watchSites.collectAsState()
-    val found by vm.watchItems.collectAsState()
     val logs by vm.watchLogs.collectAsState()
     val progress by vm.watchProgress.collectAsState()
     val report by vm.watchReport.collectAsState()
@@ -54,6 +100,8 @@ fun WatchScreen(vm: MainViewModel) {
     var goal by remember { mutableStateOf("") }
     var keywords by remember { mutableStateOf("") }
     var interval by remember { mutableStateOf(180) }
+    var mode by remember { mutableStateOf("auto") }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var showForm by remember { mutableStateOf(false) }
     val batteryOk = remember { (ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true }
 
@@ -90,12 +138,22 @@ fun WatchScreen(vm: MainViewModel) {
                         OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("সাইটের ঠিকানা (https://…)") })
                         OutlinedTextField(value = goal, onValueChange = { goal = it }, modifier = Modifier.fillMaxWidth(), label = { Text("কী খুঁজবে? যেমন: নতুন অফিস আদেশ") })
                         OutlinedTextField(value = keywords, onValueChange = { keywords = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("শব্দ (ঐচ্ছিক, কমা দিয়ে)") })
+                        Text("কী ধরনের জিনিস?", style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("auto" to "অটো", "documents" to "ডকুমেন্ট/ফাইল", "headlines" to "খবর/শিরোনাম").forEach { (v, label) ->
+                                FilterChip(selected = mode == v, onClick = { mode = v }, label = { Text(label) })
+                            }
+                        }
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(30 to "৩০ মিনিট", 60 to "১ ঘণ্টা", 180 to "৩ ঘণ্টা", 360 to "৬ ঘণ্টা", 1440 to "১ দিন").forEach { (v, label) ->
                                 FilterChip(selected = interval == v, onClick = { interval = v }, label = { Text(label) })
                             }
                         }
-                        Button(onClick = { vm.addWatch(url, goal, keywords, interval); if (url.isNotBlank() && goal.isNotBlank()) { url = ""; goal = ""; keywords = ""; showForm = false } }) { Text("যোগ করুন") }
+                        Button(onClick = {
+                            if (Build.VERSION.SDK_INT >= 33 && !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            vm.addWatch(url, goal, keywords, interval, mode)
+                            if (url.isNotBlank() && goal.isNotBlank()) { url = ""; goal = ""; keywords = ""; mode = "auto"; showForm = false }
+                        }) { Text("যোগ করুন") }
                         Text("ফোন ব্যাকগ্রাউন্ডে সর্বনিম্ন ১৫ মিনিট পরপর চেক চালাতে পারে; সময় একটু এদিক-ওদিক হতে পারে। শুধু https সাইট চলে।", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -110,8 +168,13 @@ fun WatchScreen(vm: MainViewModel) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(s.name, style = MaterialTheme.typography.titleSmall)
                     Text(s.url, style = MaterialTheme.typography.bodySmall)
-                    Text("লক্ষ্য: ${s.goal}", style = MaterialTheme.typography.bodySmall)
+                    Text("লক্ষ্য: ${s.goal} · ধরন: " + (if (LinkRules.resolveMode(s.mode, s.goal, s.keywords) == "headlines") "খবর/শিরোনাম" else "ডকুমেন্ট/ফাইল"), style = MaterialTheme.typography.bodySmall)
                     Text("${everyText(s.intervalMin)} · শেষ চেক: ${whenText(s.lastChecked)}" + if (s.baselined) "" else " · প্রথম স্ক্যান বাকি", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Switch(checked = s.notify, onCheckedChange = { vm.setWatchNotify(s.id, it) })
+                        Spacer(Modifier.width(8.dp))
+                        Text("🔔 নতুন কিছু পেলে নোটিফিকেশন", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (busy != null) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -140,17 +203,6 @@ fun WatchScreen(vm: MainViewModel) {
                             }
                         }
                     }
-                }
-            }
-        }
-        if (found.isNotEmpty()) item { Text("পাওয়া নতুন জিনিস", style = MaterialTheme.typography.titleMedium) }
-        items(found, key = { it.id }) { it2 ->
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(it2.subject ?: it2.title, style = MaterialTheme.typography.titleSmall)
-                    Text(whenText(it2.discoveredAt) + (it2.itemDate?.let { d -> " · তারিখ: $d" } ?: ""), style = MaterialTheme.typography.bodySmall)
-                    it2.summary?.let { s -> Text(s.take(300), style = MaterialTheme.typography.bodyMedium) }
-                    TextButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it2.url))) } }) { Text("খুলুন") }
                 }
             }
         }

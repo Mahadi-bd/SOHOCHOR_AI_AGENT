@@ -10,7 +10,18 @@ import com.sahachor.app.core.AppSettings
 import com.sahachor.app.core.SessionLock
 import com.sahachor.app.data.*
 import com.sahachor.app.llm.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import com.sahachor.app.billing.BillingManager
+import com.sahachor.app.chat.AttachResult
+import com.sahachor.app.chat.Attached
+import com.sahachor.app.chat.AttachmentFormat
+import com.sahachor.app.chat.AttachmentReader
+import com.sahachor.app.core.SecretGuard
 import com.sahachor.app.google.DriveExporter
 import com.sahachor.app.reminders.Notifier
 import com.sahachor.app.vault.VaultItem
@@ -36,7 +47,12 @@ data class ChatUi(
     val messages: List<Message> = emptyList(), val sending: Boolean = false, val error: LlmError? = null,
     val hasProvider: Boolean = false, val keys: Int = 0, val dbReady: Boolean = true, val pending: PendingAction? = null, val notice: String? = null,
     val status: String? = null, val elapsedSec: Int = 0,
+    /** Names of files attached to the message being written. */
+    val attachments: List<String> = emptyList(),
+    /** A message that looks like a password or secret, held back until the user decides. */
+    val secretText: String? = null,
 )
+data class SearchHit(val conversationId: Long, val title: String, val snippet: String)
 data class DocItem(val name: String, val sizeKb: Long, val modified: Long)
 data class DriveMsg(val text: String, val link: String? = null)
 
@@ -76,6 +92,20 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     val watchSites: StateFlow<List<WatchSite>> = _watchSites
     private val _watchItems = MutableStateFlow<List<WatchItem>>(emptyList())
     val watchItems: StateFlow<List<WatchItem>> = _watchItems
+    /** Finds the user has not looked at yet (newer than the moment the Home feed was last opened). */
+    val unseenWatchItems: StateFlow<List<WatchItem>> = combine(_watchItems, app.settings.watchSeenAt) { items, seen -> items.filter { it.discoveredAt > seen } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _conversations = MutableStateFlow<List<Conversation>>(emptyList())
+    val conversations: StateFlow<List<Conversation>> = _conversations
+    private val _projects = MutableStateFlow<List<Project>>(emptyList())
+    val projects: StateFlow<List<Project>> = _projects
+    private val _activeConv = MutableStateFlow<Conversation?>(null)
+    val activeConversation: StateFlow<Conversation?> = _activeConv
+    private val _searchHits = MutableStateFlow<List<SearchHit>>(emptyList())
+    val searchHits: StateFlow<List<SearchHit>> = _searchHits
+    private var msgJob: kotlinx.coroutines.Job? = null
+    private val attached = mutableListOf<Attached>()
+    private var hadImages = false
     private val _watchLogs = MutableStateFlow<List<WatchLog>>(emptyList())
     val watchLogs: StateFlow<List<WatchLog>> = _watchLogs
     private val _watchProgress = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -110,17 +140,19 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
         engine = buildEngine(d)
         if (d == null) { _chat.update { it.copy(dbReady = false) }; ready.complete(Unit); return }
         val id = try {
-            d.chat().firstConversationId() ?: d.chat().insertConversation(Conversation(title = "প্রধান চ্যাট", createdAt = System.currentTimeMillis()))
+            d.chat().latestConversationId() ?: d.chat().insertConversation(Conversation(title = DEFAULT_TITLE, createdAt = System.currentTimeMillis()))
         } catch (e: Exception) { _chat.update { it.copy(dbReady = false) }; db = null; engine = buildEngine(null); ready.complete(Unit); return }
         cid = id
         ready.complete(Unit)
+        openConversation(id)
         coroutineScope {
+            launch { d.chat().conversations().collect { _conversations.value = it } }
+            launch { d.projects().all().collect { _projects.value = it } }
             launch { d.tasks().all().collect { _tasks.value = it } }
             launch { d.memory().all().collect { _memories.value = it } }
             launch { d.watch().sites().collect { _watchSites.value = it } }
             launch { d.watch().recentItems(60).collect { _watchItems.value = it } }
             launch { d.watch().recentLogs(300).collect { _watchLogs.value = it } }
-            d.chat().messages(id).collect { list -> _chat.update { it.copy(messages = list) } }
         }
     }
 
@@ -165,13 +197,13 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     // ---- Site watching ----
     fun clearWatchMessage() { _watchMessage.value = null }
 
-    fun addWatch(url: String, goal: String, keywords: String, intervalMin: Int) {
+    fun addWatch(url: String, goal: String, keywords: String, intervalMin: Int, mode: String = "auto") {
         val d = db ?: run { _watchMessage.value = "ডেটাবেস চালু নেই।"; return }
         val u = UrlGuard.parse(url.trim()) ?: run { _watchMessage.value = "শুধু https:// দিয়ে শুরু হওয়া ঠিকানা চলে।"; return }
         if (goal.isBlank()) { _watchMessage.value = "কী খুঁজবে তা লিখুন।"; return }
         viewModelScope.launch {
             if (d.watch().siteByUrl(u.toString()) != null) { _watchMessage.value = "এই সাইট আগেই যোগ করা আছে।"; return@launch }
-            d.watch().insertSite(WatchSite(url = u.toString(), name = u.host, goal = goal.trim().take(300), keywords = keywords.trim().take(300), intervalMin = intervalMin, lastChecked = null, active = true, baselined = false, createdAt = System.currentTimeMillis()))
+            d.watch().insertSite(WatchSite(url = u.toString(), name = u.host, goal = goal.trim().take(300), keywords = keywords.trim().take(300), intervalMin = intervalMin, lastChecked = null, active = true, baselined = false, createdAt = System.currentTimeMillis(), notify = true, mode = mode))
             WatchScheduler.runNow(app)
             _watchMessage.value = "যোগ হয়েছে। প্রথম স্ক্যান ব্যাকগ্রাউন্ডে চলছে: এখন যা আছে চুপচাপ মনে রাখবে, নতুন এলে নোটিফিকেশন দেবে।"
         }
@@ -238,6 +270,15 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
 
     fun clearWatchReport() { _watchReport.value = null }
 
+    fun setWatchNotify(id: Long, on: Boolean) {
+        val d = db ?: return
+        viewModelScope.launch { d.watch().siteById(id)?.let { d.watch().updateSite(it.copy(notify = on)) } }
+    }
+
+    fun markWatchSeen() { app.settings.setWatchSeenAt(System.currentTimeMillis()) }
+
+    fun testNotification() { Notifier.showWatch(app, 7, "🔔 পরীক্ষা", "নোটিফিকেশন ঠিকভাবে কাজ করছে। নতুন আপডেট এলে এভাবেই দেখাবে।", null) }
+
     fun refreshKeys() { _keyList.value = app.router.providers() }
 
     fun removeKey(cfg: ProviderConfig) {
@@ -267,24 +308,163 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     fun stop() { sendJob?.cancel(); if (app.settings.speakReplies.value) app.speaker.stop() }
     fun stopSpeaking() { app.speaker.stop() }
 
-    fun send(text: String) {
-        val clean = text.trim()
+    fun send(text: String) = sendInternal(text, false)
+
+    private fun sendInternal(text: String, force: Boolean) {
+        val files = attached.toList()
+        val typed = text.trim()
+        val clean = typed.ifEmpty { if (files.isNotEmpty()) "এই ফাইল পড়ে সারাংশ দাও।" else "" }
         val cur = _chat.value
         if (clean.isEmpty() || cur.sending || cur.pending != null) return
+        if (!force && SecretGuard.looksSecret(clean)) { _chat.update { it.copy(secretText = clean) }; return }
         if (app.settings.speakReplies.value) app.speaker.stop()
-        _chat.update { it.copy(sending = true, error = null, status = "ভাবছি…", elapsedSec = 0) }
+        attached.clear()
+        hadImages = files.any { it.images.isNotEmpty() }
+        _chat.update { it.copy(sending = true, error = null, status = "ভাবছি…", elapsedSec = 0, attachments = emptyList(), secretText = null) }
         launchWork {
             ready.await()
-            record(Message(conversationId = cid ?: 0, role = "user", content = clean, createdAt = System.currentTimeMillis()))
+            record(Message(conversationId = cid ?: 0, role = "user", content = AttachmentFormat.stored(clean, files), createdAt = System.currentTimeMillis()))
+            autoTitle(clean)
             if (clean.equals("/help", ignoreCase = true)) {
                 record(Message(conversationId = cid ?: 0, role = "assistant", content = CommandLibrary.helpText(), createdAt = System.currentTimeMillis()))
                 _chat.update { it.copy(sending = false, status = null, elapsedSec = 0) }
             } else {
                 val stored = db?.let { d -> cid?.let { d.chat().lastMessages(it, 20).reversed() } } ?: localMessages.takeLast(20)
                 val msgs = stored.map { ChatMsg(it.role, it.content) }.toMutableList()
-                CommandLibrary.expand(clean)?.let { if (msgs.isNotEmpty()) msgs[msgs.lastIndex] = msgs.last().copy(content = it) }
+                CommandLibrary.expand(clean)?.let { if (msgs.isNotEmpty()) msgs[msgs.lastIndex] = msgs.last().copy(content = it + AttachmentFormat.suffix(files)) }
+                if (msgs.isNotEmpty() && hadImages) msgs[msgs.lastIndex] = msgs.last().copy(images = files.flatMap { it.images })
+                engine!!.extraContext = projectContext()
                 handle(engine!!.run(msgs))
             }
+        }
+    }
+
+    // ---- Secret guard ----
+    fun dismissSecret() { _chat.update { it.copy(secretText = null) } }
+    fun sendSecretAnyway() { val t = _chat.value.secretText ?: return; sendInternal(t, true) }
+
+    /** Keeps the held-back message as an encrypted Vault note instead of sending it to an AI server. */
+    fun saveSecretToVault() {
+        val t = _chat.value.secretText ?: return
+        _chat.update { it.copy(secretText = null) }
+        val title = "নোট " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date())
+        val ok = addVaultNote(title, t)
+        _chat.update { it.copy(notice = if (ok) "🔒 এনক্রিপ্টেড ভল্টে নোট হিসেবে রাখা হয়েছে (\"$title\")। AI-কে পাঠানো হয়নি।" else "ভল্ট চালু করা যায়নি, তাই রাখা যায়নি।") }
+    }
+
+    // ---- Attachments ----
+    fun addAttachments(uris: List<Uri>) {
+        viewModelScope.launch {
+            for (u in uris.take(5)) {
+                when (val r = AttachmentReader.read(app, u)) {
+                    is AttachResult.Ok -> if (attached.size < 5) attached += r.file
+                    is AttachResult.Fail -> _chat.update { it.copy(notice = r.message) }
+                }
+            }
+            _chat.update { it.copy(attachments = attached.map { a -> a.name }) }
+        }
+    }
+
+    fun removeAttachment(index: Int) {
+        if (index in attached.indices) attached.removeAt(index)
+        _chat.update { it.copy(attachments = attached.map { a -> a.name }) }
+    }
+
+    // ---- Chats and projects ----
+    private fun projectContext(): String? {
+        val pid = _activeConv.value?.projectId ?: return null
+        val p = _projects.value.firstOrNull { it.id == pid } ?: return null
+        return "Project \"${p.name}\": the user's standing instructions for every chat in this project (follow them):\n${p.instructions}"
+    }
+
+    private suspend fun autoTitle(first: String) {
+        val d = db ?: return
+        val id = cid ?: return
+        val conv = d.chat().conversation(id) ?: return
+        if (conv.title == DEFAULT_TITLE || conv.title == "প্রধান চ্যাট") {
+            val title = first.lineSequence().firstOrNull().orEmpty().removePrefix("/").trim().take(40)
+            if (title.isNotBlank()) { d.chat().rename(id, title); _activeConv.value = conv.copy(title = title) }
+        }
+    }
+
+    fun openConversation(id: Long) {
+        val d = db ?: return
+        msgJob?.cancel()
+        cid = id
+        _chat.update { it.copy(error = null, notice = null, pending = null) }
+        msgJob = viewModelScope.launch {
+            _activeConv.value = d.chat().conversation(id)
+            d.chat().messages(id).collect { list -> _chat.update { it.copy(messages = list) } }
+        }
+    }
+
+    /** A fresh chat (an empty one is reused, so repeated taps do not pile up blank chats). */
+    fun newChat(projectId: Long? = null) {
+        viewModelScope.launch {
+            ready.await()
+            val d = db
+            if (d == null) { localMessages.clear(); _chat.update { it.copy(messages = emptyList()) }; return@launch }
+            val cur = cid
+            if (cur != null && d.chat().messageCount(cur) == 0) {
+                d.chat().setProject(cur, projectId)
+                _activeConv.value = d.chat().conversation(cur)
+                return@launch
+            }
+            openConversation(d.chat().insertConversation(Conversation(title = DEFAULT_TITLE, createdAt = System.currentTimeMillis(), projectId = projectId)))
+        }
+    }
+
+    fun renameConversation(id: Long, title: String) {
+        val t = title.trim().take(60)
+        if (t.isEmpty()) return
+        viewModelScope.launch { db?.chat()?.rename(id, t); if (id == cid) _activeConv.value = db?.chat()?.conversation(id) }
+    }
+
+    fun deleteConversation(id: Long) {
+        val d = db ?: return
+        viewModelScope.launch {
+            d.chat().deleteMessagesOf(id); d.chat().deleteConversation(id)
+            if (id == cid) {
+                val next = d.chat().latestConversationId()
+                if (next != null) openConversation(next) else openConversation(d.chat().insertConversation(Conversation(title = DEFAULT_TITLE, createdAt = System.currentTimeMillis())))
+            }
+        }
+    }
+
+    fun moveChatToProject(chatId: Long, projectId: Long?) {
+        viewModelScope.launch { db?.chat()?.setProject(chatId, projectId); if (chatId == cid) _activeConv.value = db?.chat()?.conversation(chatId) }
+    }
+
+    fun createProject(name: String, instructions: String) {
+        val d = db ?: return
+        if (name.isBlank()) return
+        viewModelScope.launch { d.projects().insert(Project(name = name.trim().take(60), instructions = instructions.trim().take(2000), createdAt = System.currentTimeMillis())) }
+    }
+
+    fun updateProject(p: Project, name: String, instructions: String) {
+        val d = db ?: return
+        if (name.isBlank()) return
+        viewModelScope.launch { d.projects().update(p.copy(name = name.trim().take(60), instructions = instructions.trim().take(2000))); _activeConv.value = cid?.let { d.chat().conversation(it) } }
+    }
+
+    fun deleteProject(id: Long) {
+        val d = db ?: return
+        viewModelScope.launch { d.chat().clearProject(id); d.projects().delete(id); _activeConv.value = cid?.let { d.chat().conversation(it) } }
+    }
+
+    fun searchChats(q: String) {
+        val d = db ?: return
+        val query = q.trim()
+        if (query.length < 2) { _searchHits.value = emptyList(); return }
+        viewModelScope.launch {
+            val like = "%" + query.replace("%", "").replace("_", "") + "%"
+            val titles = _conversations.value.associate { it.id to it.title }
+            _searchHits.value = d.chat().searchMessages(like).map { m ->
+                val shown = AttachmentFormat.display(m.content)
+                val at = shown.indexOf(query, ignoreCase = true).coerceAtLeast(0)
+                val from = (at - 30).coerceAtLeast(0)
+                SearchHit(m.conversationId, titles[m.conversationId] ?: "চ্যাট", shown.substring(from, minOf(shown.length, from + 110)).replace("\n", " "))
+            }.distinctBy { it.conversationId to it.snippet }
         }
     }
 
@@ -303,7 +483,7 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
                 if (app.settings.speakReplies.value) app.speaker.speak(step.text)
             }
             is AgentStep.Confirm -> _chat.update { it.copy(sending = false, pending = step.pending) }
-            is AgentStep.Failed -> _chat.update { it.copy(sending = false, error = step.error, hasProvider = app.router.hasProvider(), keys = keyCount()) }
+            is AgentStep.Failed -> _chat.update { it.copy(sending = false, error = step.error, hasProvider = app.router.hasProvider(), keys = keyCount(), notice = if (hadImages) "ছবি বা PDF পড়তে Gemini, OpenAI বা Claude-এর কী লাগে (Groq ও DeepSeek ছবি পড়ে না)।" else it.notice) }
         }
         refreshKeys()
         refreshDocuments()
@@ -314,12 +494,18 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
         if (d != null && id != null) d.chat().insertMessage(m) else { localMessages += m; _chat.update { it.copy(messages = localMessages.toList()) } }
     }
 
+    /** Deletes every chat and starts one fresh empty chat. */
     fun clearChat() {
         viewModelScope.launch {
             ready.await()
             localMessages.clear()
             val d = db
-            if (d != null) d.chat().clearMessages() else _chat.update { it.copy(messages = emptyList()) } // with a database the message list updates itself
+            if (d != null) {
+                d.chat().clearMessages(); d.chat().clearConversations()
+                openConversation(d.chat().insertConversation(Conversation(title = DEFAULT_TITLE, createdAt = System.currentTimeMillis())))
+            } else {
+                _chat.update { it.copy(messages = emptyList()) }
+            }
             _chat.update { it.copy(error = null, notice = null) }
         }
     }
@@ -347,6 +533,22 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     }
 
     fun clearVaultMessage() { _vaultMessage.value = null }
+
+    /** A secure note is a small encrypted text file inside the Vault (name ends with .note.txt). */
+    fun addVaultNote(title: String, text: String): Boolean {
+        val vault = app.vault ?: return false
+        return try {
+            vault.add(title.trim().ifEmpty { "নোট" }.take(60) + ".note.txt", "text/plain", text.toByteArray(Charsets.UTF_8))
+            refreshVault(); true
+        } catch (e: Exception) { false }
+    }
+
+    fun readVaultNote(id: String, onText: (String?) -> Unit) {
+        viewModelScope.launch {
+            val t = withContext(Dispatchers.IO) { app.vault?.readBytes(id)?.toString(Charsets.UTF_8) }
+            onText(t)
+        }
+    }
 
     fun importToVault(uri: Uri) {
         val vault = app.vault ?: run { _vaultMessage.value = "ভল্ট চালু করা যায়নি।"; return }
@@ -414,4 +616,6 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     }
 
     fun deleteMemory(id: Long) { val d = db ?: return; viewModelScope.launch { d.memory().delete(id) } }
+
+    private companion object { const val DEFAULT_TITLE = "নতুন চ্যাট" }
 }

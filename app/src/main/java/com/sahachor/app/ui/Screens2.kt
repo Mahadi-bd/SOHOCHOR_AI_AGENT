@@ -1,6 +1,10 @@
 package com.sahachor.app.ui
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -14,7 +18,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -102,12 +109,44 @@ fun VaultScreen(vm: MainViewModel) {
         }
         return
     }
+    var newNote by remember { mutableStateOf(false) }
+    var viewNote by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val clipboard = LocalClipboardManager.current
+    if (newNote) {
+        var title by remember { mutableStateOf("") }
+        var body by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { newNote = false },
+            title = { Text("নতুন সিকিউর নোট") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, label = { Text("নাম (যেমন: টিন পাসওয়ার্ড)") })
+                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("লেখা বা পাসওয়ার্ড") }, minLines = 3)
+                    Text("এটা এনক্রিপ্ট হয়ে শুধু এই ফোনে থাকে; AI বা ইন্টারনেটে যায় না।", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(enabled = body.isNotBlank(), onClick = { vm.addVaultNote(title, body); newNote = false }) { Text("সংরক্ষণ") } },
+            dismissButton = { TextButton(onClick = { newNote = false }) { Text("বাতিল") } },
+        )
+    }
+    viewNote?.let { (name, text) ->
+        AlertDialog(
+            onDismissRequest = { viewNote = null },
+            title = { Text("📝 $name") },
+            text = { SelectionContainer { Text(text) } },
+            confirmButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(text)) }) { Text("কপি") } },
+            dismissButton = { TextButton(onClick = { viewNote = null }) { Text("বন্ধ") } },
+        )
+    }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("🔓 ভল্ট খোলা", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { vm.lockVault() }) { Text("লক করুন") }
         }
-        Button(onClick = { vm.session.holdLock(); picker.launch(arrayOf("*/*")) }) { Text("ফাইল যোগ করুন (২৫ MB পর্যন্ত)") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.session.holdLock(); picker.launch(arrayOf("*/*")) }) { Text("ফাইল যোগ") }
+            OutlinedButton(onClick = { newNote = true }) { Text("📝 নোট / পাসওয়ার্ড") }
+        }
         message?.let { m -> Text(m, style = MaterialTheme.typography.bodySmall); LaunchedEffect(m) { kotlinx.coroutines.delay(6000); vm.clearVaultMessage() } }
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("ভল্টে কোনো ফাইল নেই। ডকুমেন্ট ট্যাব থেকে \"ভল্টে রাখুন\" চাপুন, বা ওপরের বোতামে ফাইল যোগ করুন।", textAlign = TextAlign.Center) }
@@ -116,10 +155,14 @@ fun VaultScreen(vm: MainViewModel) {
                 items(items, key = { it.id }) { item ->
                     GlassCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("🔒 ${item.name}", style = MaterialTheme.typography.titleSmall)
+                            val isNote = item.name.endsWith(".note.txt")
+                            Text((if (isNote) "📝 " else "🔒 ") + item.name.removeSuffix(".note.txt"), style = MaterialTheme.typography.titleSmall)
                             Text("${sizeText(item.size)} · ${dateText(item.addedAt)}", style = MaterialTheme.typography.bodySmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = {
+                                if (isNote) TextButton(onClick = {
+                                    vm.session.holdLock(60_000)
+                                    vm.readVaultNote(item.id) { t -> viewNote = Pair(item.name.removeSuffix(".note.txt"), t ?: "পড়া যায়নি।") }
+                                }) { Text("দেখুন") } else TextButton(onClick = {
                                     vm.session.holdLock(15_000)
                                     vm.prepareVaultOpen(item) { uri ->
                                         if (uri != null) runCatching {
@@ -229,6 +272,17 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
         SectionTitle("ডেটা")
         OutlinedButton(onClick = onOpenMemory) { Text("AI যা মনে রেখেছে দেখুন") }
         OutlinedButton(onClick = { confirmClear = true }) { Text("চ্যাটের ইতিহাস মুছুন") }
+
+        SectionTitle("নোটিফিকেশন")
+        var notifRefresh by remember { mutableStateOf(0) }
+        val notifOn = remember(notifRefresh) { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+        val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifRefresh++ }
+        Text(if (notifOn) "✅ নোটিফিকেশন চালু আছে।" else "⚠ নোটিফিকেশন বন্ধ: নতুন আপডেট ও রিমাইন্ডার ফোনে দেখানো যাবে না।", style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!notifOn) Button(onClick = { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) else runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Text("অনুমতি দিন") }
+            OutlinedButton(onClick = { vm.testNotification(); notifRefresh++ }) { Text("🔔 পরীক্ষা পাঠান") }
+            OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Text("শব্দ ও ধরন") }
+        }
 
         SectionTitle("Google")
         Text("ডকুমেন্ট ট্যাবে প্রতিটা ফাইলের পাশে \"Drive-এ পাঠান\" চাপলে আপনার Google Drive-এ আসল Google Docs/Sheets/Slides ফাইল তৈরি হয়। অ্যাপ শুধু নিজের তৈরি ফাইলই দেখতে পারে।", style = MaterialTheme.typography.bodySmall)

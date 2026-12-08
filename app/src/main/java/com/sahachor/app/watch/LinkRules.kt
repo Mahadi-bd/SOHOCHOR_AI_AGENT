@@ -25,7 +25,7 @@ object LinkExtractor {
             val u = a.absUrl("href").substringBefore('#')
             if (!u.startsWith("https://") && !u.startsWith("http://")) null
             else Link(u, a.text().trim().ifEmpty { a.attr("title").trim() })
-        }.distinctBy { it.url }
+        }.groupBy { it.url }.map { (u, same) -> Link(u, same.maxByOrNull { it.text.length }?.text.orEmpty()) }
         val relNext = (doc.select("link[rel=next]") + doc.select("a[rel=next]")).firstOrNull()?.absUrl("href")?.takeIf { it.isNotBlank() }
         val next = relNext ?: links.firstOrNull { isNextText(it.text) }?.url
         return Parsed(links, next, doc.title())
@@ -42,6 +42,34 @@ object LinkRules {
     fun extension(url: String): String = url.substringBefore('?').substringAfterLast('/', "").substringAfterLast('.', "").lowercase()
 
     fun isDocument(url: String): Boolean = extension(url) in docExt || docPath.containsMatchIn(pathOf(url))
+
+    private val newsWords = listOf("নিউজ", "খবর", "সংবাদ", "শিরোনাম", "ব্রেকিং", "news", "headline", "breaking", "update", "আপডেট", "latest", "সর্বশেষ")
+
+    /** News-like goals look for story headlines; everything else looks for documents. */
+    fun resolveMode(mode: String, goal: String, keywords: String): String = when (mode) {
+        "documents", "headlines" -> mode
+        else -> if ((goal + " " + keywords).lowercase().let { t -> newsWords.any { t.contains(it) } }) "headlines" else "documents"
+    }
+
+    private fun registrable(host: String): String {
+        val parts = host.lowercase().split('.')
+        val keep = if (parts.size >= 3 && parts[parts.size - 2] in setOf("com", "gov", "org", "net", "edu", "co")) 3 else 2
+        return parts.takeLast(keep).joinToString(".")
+    }
+
+    /** Same website, also across sub-domains such as bangla.example.com and www.example.com. */
+    fun sameSite(a: String, b: String): Boolean =
+        registrable(a.substringAfter("://").substringBefore('/').substringBefore(':')) == registrable(b.substringAfter("://").substringBefore('/').substringBefore(':'))
+
+    /** A story link: a real sentence of text, on the same site, not a file and not the front page itself. */
+    fun isHeadline(link: Link, siteUrl: String): Boolean {
+        if (isDocument(link.url) || !sameSite(siteUrl, link.url)) return false
+        val t = link.text.trim()
+        val words = t.split(Regex("\\s+")).count { it.isNotBlank() }
+        return t.length >= 22 && words >= 4 && !link.url.trimEnd('/').equals(siteUrl.trimEnd('/'), ignoreCase = true)
+    }
+
+    fun headlines(links: List<Link>, siteUrl: String): List<Link> = links.filter { isHeadline(it, siteUrl) }
 
     fun parseKeywords(csv: String): List<String> =
         csv.split(',', '\n', '،', ';').map { it.trim() }.filter { it.isNotEmpty() }.take(10)

@@ -55,8 +55,21 @@ class MainActivity : FragmentActivity() {
                     var onboarding by rememberSaveable { mutableStateOf(!app.router.hasProvider()) }
                     var tab by rememberSaveable { mutableStateOf(0) } // 0 chat, 1 tasks, 2 documents, 3 vault, 4 settings, 5 memory (inside settings)
                     var splashDone by rememberSaveable { mutableStateOf(false) }
+                    var homeSection by rememberSaveable { mutableStateOf(0) } // 0 updates, 1 tasks, 2 sites
+                    val unseen by vm.unseenWatchItems.collectAsState()
+                    var popupCount by rememberSaveable { mutableStateOf(0) }
+                    LaunchedEffect(unseen.size) { if (unseen.isEmpty()) popupCount = 0 }
                     LaunchedEffect(tab) { if (tab != 3) vm.lockVault() } // leaving the vault locks it again
 
+                    if (splashDone && !locked && tab != 1 && unseen.size > popupCount) {
+                        AlertDialog(
+                            onDismissRequest = { popupCount = unseen.size },
+                            title = { Text("🔔 ${unseen.size}টি নতুন আপডেট") },
+                            text = { Column { unseen.take(5).forEach { Text("• " + (it.subject ?: it.title).take(90), style = MaterialTheme.typography.bodyMedium) } } },
+                            confirmButton = { TextButton(onClick = { popupCount = unseen.size; homeSection = 0; tab = 1 }) { Text("দেখুন") } },
+                            dismissButton = { TextButton(onClick = { popupCount = unseen.size }) { Text("পরে") } },
+                        )
+                    }
                     AppBackground {
                     if (!splashDone) {
                         Splash { splashDone = true }
@@ -68,7 +81,7 @@ class MainActivity : FragmentActivity() {
                                 if (onboarding) OnboardingScreen(vm) { onboarding = false }
                                 else when (tab) {
                                     0 -> ChatScreen(vm) { vm.resetSetup(); onboarding = true }
-                                    1 -> TasksHub(vm)
+                                    1 -> HomeHub(vm, homeSection) { homeSection = it }
                                     2 -> DocumentsScreen(vm)
                                     3 -> VaultScreen(vm)
                                     4 -> SettingsScreen(vm, onAddKey = { vm.resetSetup(); onboarding = true }, onOpenMemory = { tab = 5 })
@@ -79,7 +92,7 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                             if (!onboarding) NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0), containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
-                                listOf("💬" to "চ্যাট", "✅" to "কাজ", "📄" to "ডকুমেন্ট", "🔒" to "ভল্ট", "⚙️" to "সেটিংস").forEachIndexed { i, (icon, label) ->
+                                listOf("💬" to "চ্যাট", "🏠" to "হোম", "📄" to "ডকুমেন্ট", "🔒" to "ভল্ট", "⚙️" to "সেটিংস").forEachIndexed { i, (icon, label) ->
                                     NavigationBarItem(selected = tab == i || (i == 4 && tab == 5), onClick = { tab = i }, icon = { Text(icon) }, label = { Text(label) })
                                 }
                             }

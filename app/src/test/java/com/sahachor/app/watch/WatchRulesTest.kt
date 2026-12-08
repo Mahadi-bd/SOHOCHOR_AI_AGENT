@@ -83,4 +83,28 @@ class WatchRulesTest {
         assertNull(PageRenderer.decode("null"))
         assertNull(PageRenderer.decode(null))
     }
+
+    @Test fun headlinesAreRealSentencesOnTheSameSite() {
+        val site = "https://bangla.example.com/"
+        assertTrue(LinkRules.isHeadline(Link("https://bangla.example.com/news/1", "রাজধানীতে আজ সন্ধ্যায় ভারী বৃষ্টির পূর্বাভাস দিয়েছে আবহাওয়া অফিস"), site))
+        assertFalse(LinkRules.isHeadline(Link("https://bangla.example.com/sports", "খেলা"), site))
+        assertFalse(LinkRules.isHeadline(Link("https://other.org/x", "এটি অন্য সাইটের একটি অনেক লম্বা শিরোনাম"), site))
+        assertFalse(LinkRules.isHeadline(Link("https://bangla.example.com/files/a.pdf", "একটি অনেক লম্বা ফাইলের নাম এখানে আছে"), site))
+        assertTrue(LinkRules.sameSite("https://www.example.com.bd/a", "https://bangla.example.com.bd/b"))
+        assertFalse(LinkRules.sameSite("https://a.example.com/", "https://b.other.com/"))
+    }
+
+    @Test fun modeIsChosenFromTheGoalUnlessTheUserPicksOne() {
+        assertEquals("headlines", LinkRules.resolveMode("auto", "হেড নিউজ গুলো আমাকে জানাবা", ""))
+        assertEquals("documents", LinkRules.resolveMode("auto", "নতুন অফিস আদেশ", ""))
+        assertEquals("documents", LinkRules.resolveMode("documents", "নিউজ", ""))
+        assertEquals("headlines", LinkRules.resolveMode("headlines", "অফিস আদেশ", ""))
+    }
+
+    @Test fun theTextWinsWhenAPictureLinkComesFirst() {
+        val html = """<a href="/n/1"><img src="x.jpg"></a><a href="/n/1">এটি একটি খবরের লম্বা শিরোনাম</a>"""
+        val p = LinkExtractor.parse(html, "https://s.com/")
+        assertEquals(1, p.links.size)
+        assertEquals("এটি একটি খবরের লম্বা শিরোনাম", p.links[0].text)
+    }
 }

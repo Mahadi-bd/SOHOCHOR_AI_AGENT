@@ -59,6 +59,25 @@ class WatchEngine(
         return Crawl(all.values.toList(), pages, usedBrowser, if (pages == 0) (error ?: "পেজ পড়া যায়নি") else null)
     }
 
+    private fun candidatesFor(site: WatchSite, links: List<Link>): Pair<String, List<Link>> {
+        val keywords = LinkRules.parseKeywords(site.keywords)
+        val mode = LinkRules.resolveMode(site.mode, site.goal, site.keywords)
+        val list = if (mode == "headlines") LinkRules.headlines(links, site.url).let { h -> if (keywords.isEmpty()) h else h.filter { LinkRules.matches(it, keywords) } }
+        else LinkRules.candidates(links, keywords)
+        return Pair(mode, list)
+    }
+
+    /** Asks the AI which new headlines match the user's goal. Without a working AI the first few are kept, so nothing is silently lost. */
+    private suspend fun pickRelevant(goal: String, links: List<Link>): List<Link> {
+        if (links.size <= 1) return links
+        val numbered = links.mapIndexed { i, l -> "${i + 1}. ${LinkRules.titleFor(l)}" }.joinToString("\n")
+        val prompt = "ব্যবহারকারীর লক্ষ্য: $goal\nনিচের শিরোনামগুলোর মধ্যে যেগুলো এই লক্ষ্যের সাথে সত্যিই মেলে তাদের নম্বর দাও। শুধু JSON দাও, যেমন {\"ids\":[1,3]}। কিছু না মিললে {\"ids\":[]}।\n$numbered"
+        val reply = chatter.chat("তুমি সংবাদ বাছাইকারী। শুধু JSON দাও।", listOf(ChatMsg("user", prompt))).getOrNull() ?: return links.take(5)
+        val ids = Regex("\\d+").findAll(reply.substringAfter("[", "").substringBefore("]")).map { it.value.toInt() }.toSet()
+        if (!reply.contains("ids")) return links.take(5)
+        return links.filterIndexed { i, _ -> (i + 1) in ids }
+    }
+
     private suspend fun analyze(goal: String, title: String, bytes: ByteArray): Analysis? {
         val prompt = AnalysisParser.prompt(goal, title)
         val message: ChatMsg? = when (DocSniffer.kind(bytes)) {
@@ -86,23 +105,44 @@ class WatchEngine(
             dao.updateSite(site.copy(lastChecked = now))
             return CheckSummary(0, 0, false, "no links", msg)
         }
-        val candidates = LinkRules.candidates(crawl.links, LinkRules.parseKeywords(site.keywords))
+        val (mode, candidates) = candidatesFor(site, crawl.links)
         val known = dao.knownUrls(site.id).toSet()
         val fresh = candidates.filter { it.url !in known }
         val how = "${crawl.pages}টি পেজ" + if (crawl.usedBrowser) " (ব্রাউজারে)" else ""
+        val unit = if (mode == "headlines") "শিরোনাম" else "ফাইল/মিল"
 
         if (!site.baselined) {
-            for (link in fresh) {
-                dao.insertItem(WatchItem(siteId = site.id, url = link.url, title = LinkRules.titleFor(link), subject = null, itemDate = null, summary = null, discoveredAt = now, notified = true, baseline = true))
+            // news sites: the current top headlines are shown at once (without a notification); everything else is only remembered
+            val showNow = if (mode == "headlines") fresh.take(10).toSet() else emptySet()
+            fresh.forEachIndexed { i, link ->
+                dao.insertItem(WatchItem(siteId = site.id, url = link.url, title = LinkRules.titleFor(link), subject = null, itemDate = null, summary = null, discoveredAt = now - i, notified = true, baseline = link !in showNow))
             }
             dao.updateSite(site.copy(baselined = true, lastChecked = now))
-            val msg = "✅ প্রথম স্ক্যান: $how পড়া হয়েছে · মোট লিংক ${crawl.links.size} · ${fresh.size}টি ফাইল/মিল মনে রাখা হলো। এখন থেকে শুধু নতুন কিছু এলে জানাবে।"
+            val msg = "✅ প্রথম স্ক্যান: $how পড়া হয়েছে · মোট লিংক ${crawl.links.size} · ${fresh.size}টি $unit পাওয়া গেছে" +
+                (if (showNow.isNotEmpty()) " (এখনকার ${showNow.size}টি হোমে দেখানো হচ্ছে)" else " ও মনে রাখা হলো") + "। এখন থেকে নতুন কিছু এলে জানাবে।"
             log(site.id, true, msg)
             return CheckSummary(candidates.size, 0, true, null, msg)
         }
 
         var announced = 0
         var noSummary = 0
+        if (mode == "headlines") {
+            val batch = fresh.take(MAX_NEW_HEADLINES)
+            progress(site.id, "নতুন শিরোনাম বাছাই করছি…")
+            val chosen = pickRelevant(site.goal, batch).toSet()
+            batch.forEachIndexed { i, link ->
+                val show = link in chosen
+                val id = dao.insertItem(WatchItem(siteId = site.id, url = link.url, title = LinkRules.titleFor(link), subject = null, itemDate = null, summary = null, discoveredAt = System.currentTimeMillis() - i, notified = true, baseline = !show))
+                if (id != -1L && show) {
+                    announced++
+                    if (site.notify) notify("📰 ${site.name}", LinkRules.titleFor(link), link.url, id.toInt())
+                }
+            }
+            dao.updateSite(site.copy(lastChecked = System.currentTimeMillis()))
+            val msg = "✅ $how পড়া হয়েছে · মোট লিংক ${crawl.links.size} · শিরোনাম ${candidates.size} · নতুন ${fresh.size} · লক্ষ্যের সাথে মিলেছে $announced" + (if (fresh.size > batch.size) " · বাকি ${fresh.size - batch.size}টি পরের চেকে" else "")
+            log(site.id, true, msg)
+            return CheckSummary(candidates.size, announced, false, null, msg)
+        }
         val batch = fresh.take(MAX_NEW_PER_RUN) // the rest stay unseen and are picked up on the next run
         batch.forEachIndexed { i, link ->
             progress(site.id, "নতুন ফাইল পড়ছি (${i + 1}/${batch.size})…")
@@ -120,7 +160,7 @@ class WatchEngine(
                 announced++
                 val head = analysis?.subject ?: title
                 val text = analysis?.summary ?: "নতুন ফাইল পাওয়া গেছে। (AI সারাংশ পাওয়া যায়নি)"
-                notify("🔔 ${site.name}: $head", text.take(400), link.url, id.toInt())
+                if (site.notify) notify("🔔 ${site.name}: $head", text.take(400), link.url, id.toInt())
             }
         }
         dao.updateSite(site.copy(lastChecked = System.currentTimeMillis()))
@@ -136,11 +176,11 @@ class WatchEngine(
     suspend fun diagnose(site: WatchSite): String {
         val crawl = crawl(site.url, MAX_PAGES, site.id)
         if (crawl.pages == 0) return "❌ সাইট পড়া যায়নি: ${crawl.error}"
-        val keywords = LinkRules.parseKeywords(site.keywords)
-        val candidates = LinkRules.candidates(crawl.links, keywords)
+        val (mode, candidates) = candidatesFor(site, crawl.links)
         val known = dao.knownUrls(site.id).toSet()
         val fresh = candidates.filter { it.url !in known }
         val sb = StringBuilder()
+        sb.append(if (mode == "headlines") "ধরন: খবর/শিরোনাম\n" else "ধরন: ডকুমেন্ট/ফাইল\n")
         sb.append("✅ ${crawl.pages}টি পেজ পড়া গেছে${if (crawl.usedBrowser) " (ব্রাউজারে খুলে)" else ""}\n")
         sb.append("মোট লিংক: ${crawl.links.size}\nফাইল/মিলে যাওয়া লিংক: ${candidates.size}\nআগে থেকে জানা: ${candidates.size - fresh.size} · এখন নতুন: ${fresh.size}\n")
         val sample = (if (fresh.isNotEmpty()) fresh else candidates).take(5)
@@ -158,7 +198,15 @@ class WatchEngine(
     suspend fun testLatest(site: WatchSite): String {
         val crawl = crawl(site.url, 1, site.id)
         if (crawl.pages == 0) return "❌ সাইট পড়া যায়নি: ${crawl.error}"
-        val link = LinkRules.candidates(crawl.links, LinkRules.parseKeywords(site.keywords)).firstOrNull { LinkRules.isDocument(it.url) }
+        val (mode, found) = candidatesFor(site, crawl.links)
+        if (mode == "headlines") {
+            val top = found.firstOrNull() ?: return "এই পেজে কোনো শিরোনাম পাওয়া যায়নি।"
+            notify("🧪 পরীক্ষা: ${site.name}", LinkRules.titleFor(top), top.url, 900_000 + (site.id % 1000).toInt())
+            val line = "🧪 পরীক্ষা সফল: সবচেয়ে ওপরের শিরোনাম পড়া গেছে ও নোটিফিকেশন পাঠানো হয়েছে।"
+            log(site.id, true, line)
+            return line + "\n• ${LinkRules.titleFor(top)}\n  ${top.url}"
+        }
+        val link = found.firstOrNull { LinkRules.isDocument(it.url) }
             ?: return "এই পেজে পরীক্ষার মতো কোনো ডকুমেন্ট লিংক পাওয়া যায়নি।"
         progress(site.id, "পরীক্ষার ফাইল নামাচ্ছি…")
         val title = LinkRules.titleFor(link)
@@ -193,5 +241,6 @@ class WatchEngine(
     companion object {
         const val MAX_PAGES = 5
         const val MAX_NEW_PER_RUN = 5
+        const val MAX_NEW_HEADLINES = 15
     }
 }

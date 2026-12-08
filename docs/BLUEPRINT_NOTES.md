@@ -35,6 +35,11 @@ Nothing here changes the blueprint modules; each item extends one of them.
 | 3D bird: flies at launch and while the agent works, stands still when idle; Earth model later | M12 3D | Filament renderer (`GlbHost`). Drop `bird.glb` / `earth.glb` into `app/src/main/assets/models/`; without the file the flat logo is shown. |
 | Professional document layout chosen by the agent: alignment (left, center, right, justify) and styles (subject, callout, quote, signature) in PDF, Word and ODT | M4 | `DocLayout`; office-letter commands use it. |
 
+| Claude-style chat management: new chat, all old chats, search through every message, rename/delete, projects with standing instructions | M1 | `ChatHistoryDialog`, `Project`, DB version 4 (migration keeps all data). |
+| Files in chat: PDF (first 8 pages as pictures), Word, text/CSV/JSON, photos; `/summary` command | M4/M6 | `AttachmentReader`; images and PDF pages need a vision provider (Gemini, OpenAI, Claude). Text files are saved inside the message so follow-up questions work. |
+| Secret guard: passwords, PINs, OTPs and card numbers are held back from AI servers and can be saved as encrypted Vault notes; memory refuses them | M10 | `SecretGuard`, Vault secure notes (`*.note.txt`). |
+| Watcher for news and general finds, not only documents: headline mode, Home tab feed, popup for new updates, per-site notification switch, notification permission and test button | M14 | `LinkRules.resolveMode`, `UpdatesFeed`, `HomeHub`, `WatchSite.notify/mode`. |
+
 ## Planned UI/UX redesign (first step done: see the rows above)
 Direction from the owner: a Cyberpunk-inspired neon dark UI with glassmorphism and a glowing orb AI avatar, plus a Planet Earth `.glb` 3D model that the owner will supply. All current screens (`ui/` package) are temporary. When the redesign starts: put colours, shapes and glass effects in one theme layer first, then restyle screen by screen; the orb replaces the bird/cube in `ThinkingIndicator`; the `.glb` goes through a model viewer (three.js in a web view or a native renderer).
 

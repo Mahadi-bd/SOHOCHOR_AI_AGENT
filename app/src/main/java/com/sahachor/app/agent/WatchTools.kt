@@ -13,7 +13,7 @@ import java.util.Locale
 class WatchAddTool(private val dao: WatchDao, private val ctx: Context) : Tool {
     override val name = "watch_add"
     override val help = "Watch a website and notify the user when new documents appear. args: url (https), goal (what to look for, plain words), " +
-        "keywords (optional list of words that must be in the link text), interval_minutes (optional, 30 to 1440, default 180). The first scan silently remembers what already exists"
+        "keywords (optional list of words that must be in the link text), interval_minutes (optional, 30 to 1440, default 180), mode (optional: documents for files such as PDFs, headlines for news stories, or auto). Documents are read and summarised; for headlines the current top stories are shown on the Home screen at once, and new matching ones arrive as notifications"
     override val risk = Risk.MEDIUM
 
     override suspend fun execute(args: JSONObject): ToolResult {
@@ -26,7 +26,7 @@ class WatchAddTool(private val dao: WatchDao, private val ctx: Context) : Tool {
         val url = u.toString()
         val existing = dao.siteByUrl(url)
         if (existing != null) return ToolResult(false, "this site is already watched (#${existing.id})")
-        val id = dao.insertSite(WatchSite(url = url, name = u.host, goal = goal.take(300), keywords = keywords.take(300), intervalMin = interval, lastChecked = null, active = true, baselined = false, createdAt = System.currentTimeMillis()))
+        val id = dao.insertSite(WatchSite(url = url, name = u.host, goal = goal.take(300), keywords = keywords.take(300), intervalMin = interval, lastChecked = null, active = true, baselined = false, createdAt = System.currentTimeMillis(), notify = true, mode = args.optString("mode").trim().lowercase().takeIf { it in setOf("documents", "headlines") } ?: "auto"))
         WatchScheduler.runNow(ctx)
         return ToolResult(true, "watching #$id (${u.host}) every $interval minutes. The first scan runs now in the background and silently remembers existing documents; new ones will arrive as notifications.")
     }

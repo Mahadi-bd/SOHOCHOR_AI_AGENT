@@ -68,6 +68,7 @@ class RememberTool(private val db: AppDatabase) : Tool {
     override suspend fun execute(args: JSONObject): ToolResult {
         val key = args.optString("key").trim(); val value = args.optString("value").trim()
         if (key.isEmpty() || value.isEmpty()) return ToolResult(false, "key and value are required")
+        if (com.sahachor.app.core.SecretGuard.looksSecret("$key $value")) return ToolResult(false, "REFUSED: this looks like a password, PIN or other secret. Do not store it in memory. Tell the user to keep it as a secure note in the Vault tab.")
         val type = args.optString("type").trim().lowercase().takeIf { it in setOf("profile", "preference", "fact", "habit") } ?: "fact"
         db.memory().upsert(Memory(type = type, key = key.take(80), value = value.take(500), updatedAt = System.currentTimeMillis()))
         return ToolResult(true, "saved: $key")
