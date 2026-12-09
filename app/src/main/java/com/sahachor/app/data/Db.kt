@@ -44,6 +44,18 @@ data class Memory(@PrimaryKey(autoGenerate = true) val id: Long = 0, val type: S
     @Query("SELECT * FROM messages WHERE conversationId = :cid ORDER BY id DESC LIMIT :n") suspend fun lastMessages(cid: Long, n: Int): List<Message>
 }
 
+/** One money entry. kind is expense or income; amountMinor is in poisha. */
+@Entity(tableName = "txns") data class Txn(@PrimaryKey(autoGenerate = true) val id: Long = 0, val ts: Long, val kind: String, val amountMinor: Long, val category: String, val note: String)
+
+@Dao interface TxnDao {
+    @Insert suspend fun insert(t: Txn): Long
+    @Query("DELETE FROM txns WHERE id = :id") suspend fun delete(id: Long)
+    @Query("SELECT * FROM txns WHERE id = :id") suspend fun byId(id: Long): Txn?
+    @Query("SELECT * FROM txns WHERE ts >= :from AND ts < :to ORDER BY ts DESC, id DESC") fun between(from: Long, to: Long): Flow<List<Txn>>
+    @Query("SELECT * FROM txns WHERE ts >= :from AND ts < :to ORDER BY ts DESC, id DESC") suspend fun betweenOnce(from: Long, to: Long): List<Txn>
+    @Query("SELECT * FROM txns ORDER BY ts DESC, id DESC LIMIT :n") suspend fun latest(n: Int): List<Txn>
+}
+
 @Dao interface ProjectDao {
     @Insert suspend fun insert(p: Project): Long
     @Update suspend fun update(p: Project)
@@ -138,7 +150,13 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
-@Database(entities = [Conversation::class, Message::class, Memory::class, TaskItem::class, AuditLog::class, WatchSite::class, WatchItem::class, WatchLog::class, Project::class], version = 4, exportSchema = false)
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `txns` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `ts` INTEGER NOT NULL, `kind` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, `category` TEXT NOT NULL, `note` TEXT NOT NULL)")
+    }
+}
+
+@Database(entities = [Conversation::class, Message::class, Memory::class, TaskItem::class, AuditLog::class, WatchSite::class, WatchItem::class, WatchLog::class, Project::class, Txn::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chat(): ChatDao
     abstract fun memory(): MemoryDao
@@ -146,6 +164,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun audit(): AuditDao
     abstract fun watch(): WatchDao
     abstract fun projects(): ProjectDao
+    abstract fun txns(): TxnDao
 
     companion object {
         private const val NAME = "sahachor.db"
@@ -157,7 +176,7 @@ abstract class AppDatabase : RoomDatabase() {
                 System.loadLibrary("sqlcipher")
                 val db = Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
                     .openHelperFactory(SupportOpenHelperFactory(passphrase))
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                 db.openHelper.writableDatabase // force open now so a wrong key fails here, not later in the UI
                 db

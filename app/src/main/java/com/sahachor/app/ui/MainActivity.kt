@@ -57,11 +57,13 @@ class MainActivity : FragmentActivity() {
                     var splashDone by rememberSaveable { mutableStateOf(false) }
                     var homeSection by rememberSaveable { mutableStateOf(0) } // 0 updates, 1 tasks, 2 sites
                     val unseen by vm.unseenWatchItems.collectAsState()
+                    val tickerOn by app.settings.tickerEnabled.collectAsState()
+                    val popupOn by app.settings.popupEnabled.collectAsState()
                     var popupCount by rememberSaveable { mutableStateOf(0) }
                     LaunchedEffect(unseen.size) { if (unseen.isEmpty()) popupCount = 0 }
                     LaunchedEffect(tab) { if (tab != 3) vm.lockVault() } // leaving the vault locks it again
 
-                    if (splashDone && !locked && tab != 1 && unseen.size > popupCount) {
+                    if (popupOn && splashDone && !locked && tab != 1 && unseen.size > popupCount) {
                         AlertDialog(
                             onDismissRequest = { popupCount = unseen.size },
                             title = { Text("🔔 ${unseen.size}টি নতুন আপডেট") },
@@ -77,6 +79,9 @@ class MainActivity : FragmentActivity() {
                         LockScreen(vm)
                     } else {
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                            if (tickerOn && !onboarding && unseen.isNotEmpty() && !(tab == 1 && homeSection == 0)) {
+                                NewsTicker(unseen.take(8).map { (it.subject ?: it.title).take(110) }, onOpen = { homeSection = 0; tab = 1 }, onClose = { vm.markWatchSeen() })
+                            }
                             Box(Modifier.weight(1f)) {
                                 if (onboarding) OnboardingScreen(vm) { onboarding = false }
                                 else when (tab) {

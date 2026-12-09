@@ -40,6 +40,10 @@ Nothing here changes the blueprint modules; each item extends one of them.
 | Secret guard: passwords, PINs, OTPs and card numbers are held back from AI servers and can be saved as encrypted Vault notes; memory refuses them | M10 | `SecretGuard`, Vault secure notes (`*.note.txt`). |
 | Watcher for news and general finds, not only documents: headline mode, Home tab feed, popup for new updates, per-site notification switch, notification permission and test button | M14 | `LinkRules.resolveMode`, `UpdatesFeed`, `HomeHub`, `WatchSite.notify/mode`. |
 
+| Settings reorganised into collapsible groups with one-line summaries and drop-down choices (AI and keys, look and document colour, voice, notifications and updates, security, memory and data, Pro, Google, about) | UI/UX | `SettingsGroup`, `ChoiceDropdown`. |
+| News ticker: new finds run right to left in a strip at the top (part of the layout, never covers content), tap opens them, cross dismisses, switch in Settings; no system notification while the app is open | M14/UI | `NewsTicker`, `SahachorApp.inForeground`. The pop-up window is now optional and off by default. |
+| Ledger (income and expense): add by hand or by telling the agent, month view, totals, category bars; `/hisab` makes a PDF and Excel report from the real numbers | M8 Finance | `Txn` table (DB version 5), `Money` (whole poisha), tools `add_transaction`, `finance_summary`, `delete_transaction`. |
+
 ## Planned UI/UX redesign (first step done: see the rows above)
 Direction from the owner: a Cyberpunk-inspired neon dark UI with glassmorphism and a glowing orb AI avatar, plus a Planet Earth `.glb` 3D model that the owner will supply. All current screens (`ui/` package) are temporary. When the redesign starts: put colours, shapes and glass effects in one theme layer first, then restyle screen by screen; the orb replaces the bird/cube in `ThinkingIndicator`; the `.glb` goes through a model viewer (three.js in a web view or a native renderer).
 

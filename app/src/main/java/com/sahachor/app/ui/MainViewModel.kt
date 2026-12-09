@@ -22,6 +22,8 @@ import com.sahachor.app.chat.Attached
 import com.sahachor.app.chat.AttachmentFormat
 import com.sahachor.app.chat.AttachmentReader
 import com.sahachor.app.core.SecretGuard
+import com.sahachor.app.finance.Finance
+import com.sahachor.app.finance.Money
 import com.sahachor.app.google.DriveExporter
 import com.sahachor.app.reminders.Notifier
 import com.sahachor.app.vault.VaultItem
@@ -95,6 +97,11 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     /** Finds the user has not looked at yet (newer than the moment the Home feed was last opened). */
     val unseenWatchItems: StateFlow<List<WatchItem>> = combine(_watchItems, app.settings.watchSeenAt) { items, seen -> items.filter { it.discoveredAt > seen } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _txns = MutableStateFlow<List<Txn>>(emptyList())
+    val txns: StateFlow<List<Txn>> = _txns
+    private val _financeOffset = MutableStateFlow(0)
+    val financeOffset: StateFlow<Int> = _financeOffset
+    private var txnJob: kotlinx.coroutines.Job? = null
     private val _conversations = MutableStateFlow<List<Conversation>>(emptyList())
     val conversations: StateFlow<List<Conversation>> = _conversations
     private val _projects = MutableStateFlow<List<Project>>(emptyList())
@@ -146,6 +153,7 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
         ready.complete(Unit)
         openConversation(id)
         coroutineScope {
+            selectFinanceMonth(0)
             launch { d.chat().conversations().collect { _conversations.value = it } }
             launch { d.projects().all().collect { _projects.value = it } }
             launch { d.tasks().all().collect { _tasks.value = it } }
@@ -162,6 +170,7 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
             add(CreateDocumentTool(app.documents) { app.settings.docTheme.value.takeIf { it != "auto" } })
             add(ZipDocumentsTool(app.documents)); addAll(PhoneTools.all(app))
             if (d != null) addAll(listOf(
+                AddTransactionTool(d.txns()), FinanceSummaryTool(d.txns()), DeleteTransactionTool(d.txns()),
                 WatchAddTool(d.watch(), app), WatchListTool(d.watch()), WatchRemoveTool(d.watch()), WatchCheckNowTool(app),
                 SearchSiteTool(WatchEngine(app, d.watch(), app.router, notify = { t, x, u, i -> Notifier.showWatch(app, i, t, x, u) })),
                 CreateReminderTool(d, app.scheduler), ListTasksTool(d), CompleteTaskTool(d, app.scheduler),
@@ -269,6 +278,26 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     }
 
     fun clearWatchReport() { _watchReport.value = null }
+
+    // ---- Ledger ----
+    /** Shows the ledger of the month that is `offset` months from now (0 = this month, -1 = last month). */
+    fun selectFinanceMonth(offset: Int) {
+        val d = db ?: return
+        _financeOffset.value = offset
+        txnJob?.cancel()
+        val (from, to) = Finance.monthRange(offset)
+        txnJob = viewModelScope.launch { d.txns().between(from, to).collect { _txns.value = it } }
+    }
+
+    /** Returns an error message for the screen, or null when the entry was saved. */
+    suspend fun addTxn(kind: String, amountText: String, category: String, note: String): String? {
+        val d = db ?: return "ডেটাবেস চালু নেই।"
+        val minor = Money.parse(amountText) ?: return "সঠিক টাকার অঙ্ক লিখুন (যেমন ৫৫০ বা 1250.50)।"
+        d.txns().insert(Txn(ts = System.currentTimeMillis(), kind = Finance.cleanKind(kind), amountMinor = minor, category = category.trim().ifEmpty { "অন্যান্য" }.take(40), note = note.trim().take(120)))
+        return null
+    }
+
+    fun deleteTxn(id: Long) { val d = db ?: return; viewModelScope.launch { d.txns().delete(id) } }
 
     fun setWatchNotify(id: Long, on: Boolean) {
         val d = db ?: return

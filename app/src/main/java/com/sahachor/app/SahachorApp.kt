@@ -25,6 +25,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 class SahachorApp : Application() {
+    /** True while one of our screens is visible (used to avoid duplicate notifications). */
+    @Volatile var inForeground = false
+    private var startedScreens = 0
+
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     lateinit var secrets: SecretStore; private set
     lateinit var router: LlmRouter; private set
@@ -41,6 +45,15 @@ class SahachorApp : Application() {
     val vault: VaultStore? by lazy { try { VaultStore(this, VaultCrypto(VaultKeys.keystoreKey())) } catch (e: Exception) { null } }
 
     override fun onCreate() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) { startedScreens++; inForeground = true }
+            override fun onActivityStopped(activity: android.app.Activity) { startedScreens = maxOf(0, startedScreens - 1); if (startedScreens == 0) inForeground = false }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityResumed(activity: android.app.Activity) {}
+            override fun onActivityPaused(activity: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
         super.onCreate()
         secrets = SecretStore(this)
         router = LlmRouter(secrets)

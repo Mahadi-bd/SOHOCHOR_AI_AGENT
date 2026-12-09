@@ -28,6 +28,11 @@ object Notifier {
     fun showWatch(ctx: Context, id: Int, title: String, text: String, url: String?) {
         val nm = NotificationManagerCompat.from(ctx)
         if (!nm.areNotificationsEnabled()) return
+        // while the app is open the moving strip shows new finds, so no separate system notification (tests still show)
+        if (id != 7 && id < 900_000) {
+            val app = ctx.applicationContext as? com.sahachor.app.SahachorApp
+            if (app != null && app.inForeground && app.settings.tickerEnabled.value) return
+        }
         val target = if (url != null) android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)) else ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
         val open = target?.let { PendingIntent.getActivity(ctx, 100_000 + id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
         val n = NotificationCompat.Builder(ctx, WATCH_CHANNEL)

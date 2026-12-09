@@ -39,16 +39,18 @@ private fun everyText(min: Int) = when {
 fun HomeHub(vm: MainViewModel, section: Int, onSection: (Int) -> Unit) {
     val unseen by vm.unseenWatchItems.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = section == 0, onClick = { onSection(0) }, label = { Text("🏠 আপডেট" + if (unseen.isNotEmpty()) " (${unseen.size})" else "") })
             FilterChip(selected = section == 1, onClick = { onSection(1) }, label = { Text("✅ কাজ") })
             FilterChip(selected = section == 2, onClick = { onSection(2) }, label = { Text("👁 সাইট") })
+            FilterChip(selected = section == 3, onClick = { onSection(3) }, label = { Text("💰 হিসাব") })
         }
         Box(Modifier.weight(1f)) {
             when (section) {
                 0 -> UpdatesFeed(vm) { onSection(2) }
                 1 -> TasksScreen(vm)
-                else -> WatchScreen(vm)
+                2 -> WatchScreen(vm)
+                else -> FinanceScreen(vm)
             }
         }
     }

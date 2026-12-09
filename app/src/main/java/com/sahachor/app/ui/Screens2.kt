@@ -1,6 +1,8 @@
 package com.sahachor.app.ui
 
 import android.Manifest
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -180,6 +182,38 @@ fun VaultScreen(vm: MainViewModel) {
     }
 }
 
+/** One collapsible group of settings: icon, title and a one-line summary while closed. */
+@Composable
+private fun SettingsGroup(icon: String, title: String, summary: String, open: Boolean, onToggle: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clickable { onToggle() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (!open) Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            }
+            Text(if (open) "▴" else "▾", style = MaterialTheme.typography.titleMedium)
+        }
+        if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+}
+
+/** A label with a drop-down list of choices (value to label pairs). */
+@Composable
+private fun ChoiceDropdown(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Box {
+            OutlinedButton(onClick = { open = true }) { Text((options.firstOrNull { it.first == selected }?.second ?: selected) + "  ▾") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (v, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { open = false; onSelect(v) }) }
+            }
+        }
+    }
+}
+
 @Composable
 fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> Unit) {
     val ctx = LocalContext.current
@@ -195,17 +229,26 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
     val voiceAuto by s.voiceAutoSend.collectAsState()
     val speak by s.speakReplies.collectAsState()
     val voiceLang by s.voiceLang.collectAsState()
+    val ticker by s.tickerEnabled.collectAsState()
+    val popup by s.popupEnabled.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var openGroup by rememberSaveable { mutableStateOf("") }
+    var notifRefresh by remember { mutableStateOf(0) }
+    val notifOn = remember(notifRefresh) { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifRefresh++ }
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
     LaunchedEffect(Unit) { vm.refreshKeys() }
+    fun toggle(key: String) { openGroup = if (openGroup == key) "" else key }
+    val themeLabel = mapOf("neon" to "নিওন", "dark" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম")[themeMode] ?: "নিওন"
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle("AI কী")
-        if (keys.isEmpty()) Text("কোনো কী যোগ করা নেই।", style = MaterialTheme.typography.bodySmall)
-        keys.forEach { cfg ->
-            GlassCard(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("⚙ সেটিংস", style = MaterialTheme.typography.headlineSmall)
+
+        SettingsGroup("🤖", "AI ও কী", if (keys.isEmpty()) "কোনো কী নেই" else "${keys.size}টি কী · ${keys.first().type.label}", openGroup == "ai", { toggle("ai") }) {
+            if (keys.isEmpty()) Text("কোনো কী যোগ করা নেই।", style = MaterialTheme.typography.bodySmall)
+            keys.forEach { cfg ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${cfg.type.label} · ${maskKey(cfg.apiKey)}", style = MaterialTheme.typography.titleSmall)
                         Text("মডেল: ${cfg.model}" + if (cfg.valid) "" else " · কী কাজ করছে না", style = MaterialTheme.typography.bodySmall)
@@ -213,89 +256,79 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
                     TextButton(onClick = { vm.removeKey(cfg) }) { Text("মুছুন") }
                 }
             }
+            OutlinedButton(onClick = onAddKey) { Text("＋ কী যোগ করুন") }
         }
-        OutlinedButton(onClick = onAddKey) { Text("কী যোগ করুন") }
 
-        SectionTitle("LIFE EASY Pro")
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (pro) {
-                    Text("✅ চালু আছে: ডকুমেন্টে LIFE EASY লোগো ও নাম থাকে না।")
-                } else {
-                    Text("ডকুমেন্ট (PDF, Word, স্লাইড…) থেকে LIFE EASY লোগো ও নাম সরান।")
-                    if (bill.loading) Text("লোড হচ্ছে…", style = MaterialTheme.typography.bodySmall)
-                    else if (!bill.available) Text("Google Play সংযোগ পাওয়া যাচ্ছে না। Play Store থেকে ইনস্টল করা অ্যাপে এটা চালু হবে।", style = MaterialTheme.typography.bodySmall)
-                    else if (!bill.productFound) Text("সাবস্ক্রিপশন প্ল্যান এখনো Play Console-এ তৈরি হয়নি।", style = MaterialTheme.typography.bodySmall)
-                    else Button(onClick = { activity?.let { vm.billing.buy(it) } }) { Text("সাবস্ক্রাইব করুন" + (bill.price?.let { " · $it" } ?: "")) }
+        SettingsGroup("🎨", "চেহারা ও ডকুমেন্ট", "থিম: $themeLabel · ডকুমেন্ট রং: ${if (docTheme == "auto") "অটো" else (paletteLabels[docTheme] ?: docTheme)}", openGroup == "look", { toggle("look") }) {
+            ChoiceDropdown("অ্যাপের থিম", listOf("neon" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম"), if (themeMode == "dark") "neon" else themeMode) { s.setThemeMode(it) }
+            ChoiceDropdown("ডকুমেন্টের রং (PDF, Word, স্লাইড)", listOf("auto" to "অটো") + Palette.names.map { it to (paletteLabels[it] ?: it) }, docTheme) { s.setDocTheme(it) }
+        }
+
+        SettingsGroup("🎙", "ভয়েস", "ভাষা: ${if (voiceLang.startsWith("bn")) "বাংলা" else "English"} · উত্তর পড়া ${if (speak) "চালু" else "বন্ধ"}", openGroup == "voice", { toggle("voice") }) {
+            ChoiceDropdown("কথা বলার ভাষা", listOf("bn-BD" to "বাংলা", "en-US" to "English"), voiceLang) { s.setVoiceLang(it) }
+            SwitchRow("কথা শেষ হলেই পাঠান", "মাইকে বলা শেষ হলে নিজে থেকে এজেন্টকে পাঠাবে", voiceAuto) { s.setVoiceAutoSend(it) }
+            SwitchRow("উত্তর পড়ে শোনান", "এজেন্টের উত্তর ফোনের ভয়েসে পড়বে (বাংলা ভয়েস ইনস্টল থাকলে বাংলায়)", speak) { s.setSpeakReplies(it) }
+        }
+
+        SettingsGroup("🔔", "নোটিফিকেশন ও আপডেট", (if (notifOn) "নোটিফিকেশন চালু" else "নোটিফিকেশন বন্ধ") + " · টিকার ${if (ticker) "চালু" else "বন্ধ"}", openGroup == "notif", { toggle("notif") }) {
+            Text(if (notifOn) "✅ ফোনের নোটিফিকেশন চালু আছে।" else "⚠ ফোনের নোটিফিকেশন বন্ধ: নতুন আপডেট ও রিমাইন্ডার ফোনে দেখানো যাবে না।", style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!notifOn) Button(onClick = { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) else runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Text("অনুমতি দিন") }
+                OutlinedButton(onClick = { vm.testNotification(); notifRefresh++ }) { Text("🔔 পরীক্ষা পাঠান") }
+                OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Text("শব্দ ও ধরন") }
+            }
+            SwitchRow("নিউজ টিকার", "নতুন আপডেট অ্যাপের ওপরে ডান থেকে বামে চলমান লেখা হিসেবে দেখাবে (অন্য কিছুর ওপর চাপবে না)। অ্যাপ খোলা থাকলে এর বদলে আলাদা নোটিফিকেশন আসে না।", ticker) { s.setTickerEnabled(it) }
+            SwitchRow("পপআপ জানালা", "নতুন আপডেট এলে একটা পপআপ দেখাবে", popup) { s.setPopupEnabled(it) }
+        }
+
+        SettingsGroup("🔒", "নিরাপত্তা", "অ্যাপ লক ${if (appLock) "চালু" else "বন্ধ"} · স্ক্রিনশট ${if (secure) "বন্ধ" else "চালু"}", openGroup == "security", { toggle("security") }) {
+            SwitchRow("অ্যাপ লক", "অ্যাপে ফিরলে আঙুলের ছাপ বা স্ক্রিন লক চাইবে", appLock) { want ->
+                val st = Biometrics.status(ctx)
+                if (st != BioStatus.OK) note = Biometrics.message(st)
+                else activity?.let { a ->
+                    Biometrics.prompt(a, if (want) "অ্যাপ লক চালু করুন" else "অ্যাপ লক বন্ধ করুন", "আপনিই কি না নিশ্চিত করুন") { ok -> if (ok) s.setAppLock(want) }
                 }
-                bill.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                OutlinedButton(onClick = { vm.billing.refresh() }) { Text("কেনা পুনরুদ্ধার / আবার দেখুন") }
             }
-        }
-
-        SectionTitle("ভয়েস")
-        SwitchRow("কথা শেষ হলেই পাঠান", "মাইকে বলা শেষ হলে নিজে থেকে এজেন্টকে পাঠাবে", voiceAuto) { s.setVoiceAutoSend(it) }
-        SwitchRow("উত্তর পড়ে শোনান", "এজেন্টের উত্তর ফোনের ভয়েসে পড়বে (বাংলা ভয়েস ইনস্টল থাকলে বাংলায়)", speak) { s.setSpeakReplies(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("bn-BD" to "বাংলা", "en-US" to "English").forEach { (v, label) ->
-                FilterChip(selected = voiceLang == v, onClick = { s.setVoiceLang(v) }, label = { Text(label) })
+            SwitchRow("স্ক্রিনশট ও স্ক্রিন রেকর্ড বন্ধ", "অ্যাপের স্ক্রিন ছবি তোলা বা রেকর্ড করা যাবে না", secure) { v ->
+                s.setSecureScreen(v); (activity as? MainActivity)?.applySecure(v)
             }
+            note?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
 
-        SectionTitle("চেহারা")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("neon" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম").forEach { (v, label) ->
-                FilterChip(selected = themeMode == v || (v == "neon" && themeMode == "dark"), onClick = { s.setThemeMode(v) }, label = { Text(label) })
+        SettingsGroup("🧠", "মেমোরি ও ডেটা", "AI যা মনে রেখেছে · চ্যাট মোছা", openGroup == "data", { toggle("data") }) {
+            Text("এজেন্ট আপনার স্থায়ী তথ্য ও পছন্দ (যেমন নাম, ভাষার ধরন) মনে রাখে। পাসওয়ার্ড বা গোপন তথ্য রাখে না।", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onOpenMemory) { Text("AI যা মনে রেখেছে দেখুন") }
+            OutlinedButton(onClick = { confirmClear = true }) { Text("সব চ্যাটের ইতিহাস মুছুন") }
+        }
+
+        SettingsGroup("⭐", "LIFE EASY Pro", if (pro) "চালু · লোগো ছাড়া ডকুমেন্ট" else "ডকুমেন্ট থেকে লোগো সরান", openGroup == "pro", { toggle("pro") }) {
+            if (pro) {
+                Text("✅ চালু আছে: ডকুমেন্টে LIFE EASY লোগো ও নাম থাকে না।")
+            } else {
+                Text("ডকুমেন্ট (PDF, Word, স্লাইড…) থেকে LIFE EASY লোগো ও নাম সরান।")
+                if (bill.loading) Text("লোড হচ্ছে…", style = MaterialTheme.typography.bodySmall)
+                else if (!bill.available) Text("Google Play সংযোগ পাওয়া যাচ্ছে না। Play Store থেকে ইনস্টল করা অ্যাপে এটা চালু হবে।", style = MaterialTheme.typography.bodySmall)
+                else if (!bill.productFound) Text("সাবস্ক্রিপশন প্ল্যান এখনো Play Console-এ তৈরি হয়নি।", style = MaterialTheme.typography.bodySmall)
+                else Button(onClick = { activity?.let { vm.billing.buy(it) } }) { Text("সাবস্ক্রাইব করুন" + (bill.price?.let { " · $it" } ?: "")) }
             }
-        }
-        Text("ডকুমেন্টের রং (PDF, Word, স্লাইড…)", style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = docTheme == "auto", onClick = { s.setDocTheme("auto") }, label = { Text("অটো") })
-            Palette.names.forEach { name ->
-                FilterChip(selected = docTheme == name, onClick = { s.setDocTheme(name) }, label = { Text(paletteLabels[name] ?: name) })
-            }
+            bill.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            OutlinedButton(onClick = { vm.billing.refresh() }) { Text("কেনা পুনরুদ্ধার / আবার দেখুন") }
         }
 
-        SectionTitle("নিরাপত্তা")
-        SwitchRow("অ্যাপ লক", "অ্যাপে ফিরলে আঙুলের ছাপ বা স্ক্রিন লক চাইবে", appLock) { want ->
-            val st = Biometrics.status(ctx)
-            if (st != BioStatus.OK) note = Biometrics.message(st)
-            else activity?.let { a ->
-                Biometrics.prompt(a, if (want) "অ্যাপ লক চালু করুন" else "অ্যাপ লক বন্ধ করুন", "আপনিই কি না নিশ্চিত করুন") { ok -> if (ok) s.setAppLock(want) }
-            }
-        }
-        SwitchRow("স্ক্রিনশট ও স্ক্রিন রেকর্ড বন্ধ", "অ্যাপের স্ক্রিন ছবি তোলা বা রেকর্ড করা যাবে না", secure) { v ->
-            s.setSecureScreen(v); (activity as? MainActivity)?.applySecure(v)
-        }
-        note?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-
-        SectionTitle("ডেটা")
-        OutlinedButton(onClick = onOpenMemory) { Text("AI যা মনে রেখেছে দেখুন") }
-        OutlinedButton(onClick = { confirmClear = true }) { Text("চ্যাটের ইতিহাস মুছুন") }
-
-        SectionTitle("নোটিফিকেশন")
-        var notifRefresh by remember { mutableStateOf(0) }
-        val notifOn = remember(notifRefresh) { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
-        val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifRefresh++ }
-        Text(if (notifOn) "✅ নোটিফিকেশন চালু আছে।" else "⚠ নোটিফিকেশন বন্ধ: নতুন আপডেট ও রিমাইন্ডার ফোনে দেখানো যাবে না।", style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!notifOn) Button(onClick = { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) else runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Text("অনুমতি দিন") }
-            OutlinedButton(onClick = { vm.testNotification(); notifRefresh++ }) { Text("🔔 পরীক্ষা পাঠান") }
-            OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Text("শব্দ ও ধরন") }
+        SettingsGroup("☁", "Google", "Drive-এ ডকুমেন্ট পাঠানো", openGroup == "google", { toggle("google") }) {
+            Text("ডকুমেন্ট ট্যাবে প্রতিটা ফাইলের ⋮ মেনুতে \"Google Drive-এ পাঠান\" চাপলে আপনার Drive-এ আসল Google Docs/Sheets/Slides ফাইল তৈরি হয়। অ্যাপ শুধু নিজের তৈরি ফাইলই দেখতে পারে।", style = MaterialTheme.typography.bodySmall)
         }
 
-        SectionTitle("Google")
-        Text("ডকুমেন্ট ট্যাবে প্রতিটা ফাইলের পাশে \"Drive-এ পাঠান\" চাপলে আপনার Google Drive-এ আসল Google Docs/Sheets/Slides ফাইল তৈরি হয়। অ্যাপ শুধু নিজের তৈরি ফাইলই দেখতে পারে।", style = MaterialTheme.typography.bodySmall)
-
-        SectionTitle("সম্পর্কে")
-        Text("সহচর · LIFE EASY\nসংস্করণ $version\nআপনার API কী ও ডেটা শুধু এই ফোনে এনক্রিপ্টেড থাকে।", style = MaterialTheme.typography.bodySmall)
+        SettingsGroup("ℹ", "সম্পর্কে", "সংস্করণ $version", openGroup == "about", { toggle("about") }) {
+            Text("সহচর · LIFE EASY\nসংস্করণ $version\nআপনার API কী ও ডেটা শুধু এই ফোনে এনক্রিপ্টেড থাকে।", style = MaterialTheme.typography.bodySmall)
+        }
     }
 
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("চ্যাট মুছবেন?") },
-            text = { Text("সব মেসেজ মুছে যাবে। কাজ, স্মৃতি, ডকুমেন্ট ও ভল্ট থেকে যাবে।") },
+            title = { Text("সব চ্যাট মুছবেন?") },
+            text = { Text("সব চ্যাট ও বার্তা মুছে যাবে। কাজ, স্মৃতি, ডকুমেন্ট ও ভল্ট থেকে যাবে।") },
             confirmButton = { TextButton(onClick = { vm.clearChat(); confirmClear = false }) { Text("মুছুন") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("বাতিল") } },
         )

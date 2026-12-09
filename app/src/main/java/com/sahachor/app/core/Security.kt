@@ -15,6 +15,8 @@ class AppSettings(ctx: Context) {
     val docTheme = MutableStateFlow(prefs.getString("doc_theme", "auto") ?: "auto")    // auto | blue | green | ...
     val appLock = MutableStateFlow(prefs.getBoolean("app_lock", false))
     val secureScreen = MutableStateFlow(prefs.getBoolean("secure_screen", false))
+    val tickerEnabled = MutableStateFlow(prefs.getBoolean("ticker_enabled", true))   // moving news strip at the top of the app
+    val popupEnabled = MutableStateFlow(prefs.getBoolean("popup_enabled", false))   // pop-up window for new finds
     val watchSeenAt = MutableStateFlow(prefs.getLong("watch_seen_at", 0L))
     val voiceAutoSend = MutableStateFlow(prefs.getBoolean("voice_auto_send", true))   // send the sentence as soon as speaking ends
     val speakReplies = MutableStateFlow(prefs.getBoolean("speak_replies", false))     // read answers aloud
@@ -23,6 +25,8 @@ class AppSettings(ctx: Context) {
     fun setThemeMode(v: String) { prefs.edit().putString("theme", v).apply(); themeMode.value = v }
     fun setDocTheme(v: String) { prefs.edit().putString("doc_theme", v).apply(); docTheme.value = v }
     fun setAppLock(v: Boolean) { prefs.edit().putBoolean("app_lock", v).apply(); appLock.value = v }
+    fun setTickerEnabled(v: Boolean) { prefs.edit().putBoolean("ticker_enabled", v).apply(); tickerEnabled.value = v }
+    fun setPopupEnabled(v: Boolean) { prefs.edit().putBoolean("popup_enabled", v).apply(); popupEnabled.value = v }
     fun setWatchSeenAt(v: Long) { prefs.edit().putLong("watch_seen_at", v).apply(); watchSeenAt.value = v }
     fun setVoiceAutoSend(v: Boolean) { prefs.edit().putBoolean("voice_auto_send", v).apply(); voiceAutoSend.value = v }
     fun setSpeakReplies(v: Boolean) { prefs.edit().putBoolean("speak_replies", v).apply(); speakReplies.value = v }
