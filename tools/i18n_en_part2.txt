@@ -1,0 +1,215 @@
+229|🏠 Updates
+230|✅ Tasks
+231|👁 Sites
+232|💰 Ledger
+233|No updates yet
+234|Add a site and the agent will bring what you are looking for (new documents or news headlines) here.
+235|The site is being watched. Anything found will appear here. Tap "Diagnose" on the site card to see what it is looking at right now.
+236|＋ Add a site
+237|View sites
+238| · date: {#}
+239|Enter a site address and what to look for. The agent watches in the background and, when a new document appears, reads it and notifies you with a summary. The real result of every check (pages read, links found, any error) is written below; use "Diagnose" and "Test" to verify it yourself.
+240|Check all now
+241|⚠ Battery saver can block background checks. To make automatic checks run reliably, turn off battery optimisation for this app.
+242|Open battery settings
+243|Site address (https://…)
+244|What to look for? e.g. new office orders
+245|Words (optional, comma separated)
+246|What kind of thing?
+247|Documents/files
+248|News/headlines
+249|30 minutes
+250|1 hour
+251|3 hours
+252|6 hours
+253|1 day
+254|Add
+255|A phone can run background checks at best every 15 minutes, and the timing may vary a little. Only https sites work.
+256|Watched sites
+257|Goal: {#} · type: 
+258|{#} · last check: {#}
+259| · first scan pending
+260|🔔 Notify me when something new is found
+261|No check yet. Tap "Check now".
+262|Check now
+263|Diagnose
+264|Test
+265|Hide log
+266|Log ({#})
+267|The log is empty.
+268|No sites yet. Add one with the button above.
+269|Still working. The network may be slow or the model busy; if there is no answer it will switch to another model by itself.
+270|It is taking a moment, still working…
+271|{#} seconds
+272|Stop
+278|Food
+279|Groceries
+280|Transport
+281|Bills
+282|Rent
+283|Health
+284|Education
+285|Entertainment
+286|Shopping
+287|Salary
+288|Business
+289|Gift
+290|January
+291|February
+292|March
+293|April
+294|May
+295|June
+296|July
+297|August
+298|September
+299|October
+300|November
+301|December
+302|Free tier · easiest
+303|Free tier · very fast
+304|Some models are free
+305|Paid
+306|Low cost · paid
+307|GitHub Models (Copilot's models)
+308|GitHub token · limited free · experimental
+309|The key is not working.
+310|Check that you copied the whole key, or create a new one.
+311|Today's free limit is used up, or too many requests were sent.
+312|Try again in a while, or add a key from another provider.
+313|This account has no balance or quota.
+314|Check billing on the provider's site, or use a free provider (Gemini/Groq).
+315|The provider's server cannot be reached.
+316| [code: {#}]
+317|This provider is restricted in your region.
+318|Try with a VPN, or use a Groq/OpenRouter key.
+319|The provider's server is having problems.
+320|Try again a little later.
+321|No usable model was found for this key.
+322|Try another provider.
+323|No AI has been added yet.
+324|Add an API key from Settings.
+325|Something unexpected went wrong.
+326|Please try again. ({#})
+327|The phone cannot find the server address. In Settings → Network turn Private DNS off or Automatic, turn VPN off if you use one, or switch between Wi-Fi and mobile data.
+328|The connection is very slow or gets stuck. Try another network or a VPN.
+329|A secure connection could not be made. Check that the phone's date and time are Automatic, or try another network.
+330|Check that the internet is on and try again; if not, try another network.
+331|The key is valid, but no model answered the test message: {#} {#}
+332|The provider's server is busy or the connection is unstable; waiting a moment and trying again ({#}/{#})…
+333|System DNS: ✅ 
+334|System DNS: ❌ {#}
+335|HTTPS connection: ✅ (HTTP {#}; a 404 is normal)
+336|HTTPS connection: ❌ {#}: {#}
+337|Paste the API key and press again to test the key too.
+338|Key: {#} characters, starts with {#}…, 
+339|format looks right
+340|format looks suspicious
+341|Model list: ✅ {#}
+342|Model list: ❌
+343|Model {#}: 
+344|Reminder
+345|Site watching
+346|You have a task
+347|Nothing was heard. Come closer to the microphone and say it again.
+348|Voice recognition needs the internet. Check your connection.
+349|Please allow the microphone.
+350|The voice service is busy, try again shortly.
+351|The microphone cannot be used.
+352|The voice was not understood. (code {#})
+353|No fingerprint or screen lock (PIN/pattern/password) is set on this phone. Set one in the phone's Settings and come back.
+354|This phone cannot verify with a fingerprint or screen lock.
+355|Verification cannot start right now. Try again shortly.
+356|The purchase was cancelled.
+357|The purchase was not completed. ({#})
+358|LIFE EASY Pro is active. From now on documents carry no logo.
+359|The subscription plan was not found on Google Play.
+360|The purchase screen could not be opened. ({#})
+361|No permission was received from Google.
+362|The Google connection is not set up yet (an OAuth client is needed). See docs/GOOGLE_SETUP.md.
+363|Could not connect to Google. Check that Google Play Services is on the phone.
+364|File
+365|Created in Drive as {#}.
+366|Google permission did not work. Please try again.
+367|The Google Drive API is not enabled. Enable the Drive API in Google Cloud Console (docs/GOOGLE_SETUP.md).
+368|Google Drive error ({#}).
+369|There was a problem with the internet connection.
+370| (image/PDF was read)
+371|\n\n📎 {#} (text was read)
+372|"{#}": this type of file cannot be read yet. Supported: PDF, Word (.docx), images and text files (txt, csv, md, json).
+373|"{#}" could not be read, or it is larger than {#} MB.
+374|No readable text was found in "{#}".
+375|A large file; the first part was read
+376|"{#}" could not be opened (it may be password-protected or damaged).
+377|The first {#} pages will be read
+378|"{#}" could not be opened as an image.
+379|Reading page {#}…
+380|Opening in the browser (it may be a JavaScript page)…
+381|The page could not be read
+390|headlines
+391|files/matches
+392|✅ First scan: {#} read · total links {#} · {#} {#} found
+393| ({#} current ones are shown on Home)
+394| and remembered
+395|. From now on you will be told when something new appears.
+396|Choosing the new headlines…
+397|✅ {#} read · total links {#} · headlines {#} · new {#} · matched your goal {#}
+398| · {#} more in the next check
+399|Reading new file ({#}/{#})…
+400|A new file was found. (no AI summary available)
+401|✅ {#} read · total links {#} · files/matches {#} · new {#}
+402| (nothing new)
+403| · notified {#}
+404| · no AI summary for {#} (key/limit/file type)
+405|Type: news/headlines\n
+406|Type: documents/files\n
+407| (opened in the browser)
+408|✅ {#} pages read{#}\n
+409|Total links: {#}\nFiles/matching links: {#}\nAlready known: {#} · new now: {#}\n
+410|Sample of new links:\n
+411|Sample of the site's files (all known):\n
+412|No document links were found. Adding a word (keyword) also lets matching pages be picked up.\n
+413|🔎 Diagnose: {#} pages · links {#} · files/matches {#} · new {#}
+414|No headlines were found on this page.
+415|🧪 Test: {#}
+416|🧪 Test passed: the top headline was read and a notification was sent.
+417|No document link suitable for a test was found on this page.
+418|Downloading the test file…
+419|❌ The file could not be downloaded: {#}
+420|Reading the file with the AI…
+421|🧪 Test: {#}: {#}
+422|The file was downloaded, but no AI summary is available.
+423|🧪 Test passed: "{#}" was downloaded and read
+424| (without an AI summary; check the key or image support)
+425|\nSubject: {#} · date: {#}\nSummary: {#}\nLink: {#}\n(a notification was sent too)
+426|The site could not be read: {#}
+427|The page opened but no links were found.
+428|The site has {#} links, but no documents or matching links were found.
+429|{#} links were found on the site; the {#} best matches:\n
+430|{#}. {#}\nLink: {#}\n
+431|Subject: {#} · date: {#}\nSummary: {#}\n
+432|Only https:// addresses work (this is http or a wrong address)
+433|The address is on the local network, so it was blocked
+434|Could not reach the site ({#}); the internet or the site is not responding
+435|The redirect has no address
+436|The redirect goes to an address that is not allowed (http or local)
+437|The site is blocking automatic reading (HTTP {#})
+438|Page not found (HTTP 404)
+439|The site objects to too many fast requests (HTTP 429)
+440|The site returned an error (HTTP {#})
+441|The page is empty
+442|The file is too large (more than {#} MB)
+443|Too many redirects
+444|Personal assistant
+445|Corporate analyst
+446|Project manager
+447|Executive assistant
+448|HR advisor
+449|Customer success
+450|Professional
+451|Friendly
+452|Formal
+453|Brief
+454|Balanced
+455|Detailed
+456|Sorry, I need a bit more information to finish this. Could you tell me a little more about what you want?

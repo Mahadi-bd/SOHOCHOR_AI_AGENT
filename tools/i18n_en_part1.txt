@@ -1,0 +1,229 @@
+0|Chats & projects
+1|✕ Close
+2|＋ New chat in this project
+3|＋ New chat
+4|＋ Project
+5|🔍 Search all chats…
+6|Chats ({#})
+7|Projects ({#})
+8|Project: {#}
+9|Edit
+10|Show all chats
+11|Nothing found.
+12|No projects yet. Every chat in a project follows the instructions you set for it (for example "always write in a formal style").
+13|{#} chats
+14|No chats.
+15|Rename
+16|Remove from project
+17|📁 Put in {#}
+18|Delete
+19|New project
+20|Edit project
+21|Project name
+22|Instructions for the agent (optional)
+23|The agent follows these instructions in every chat of this project.
+24|Save
+25|Delete project
+26|Cancel
+27|Chat name
+28|Delete this chat?
+29|"{#}" and all its messages will be deleted. This cannot be undone.
+30|Income
+31|Expense
+32|Balance
+33|Where the money went
+34|Close
+35|＋ New entry
+36|Amount
+37|Choose a category
+38|Note (optional)
+39|No entries this month yet. You can also say it in chat: "Spent 550 taka on groceries today". At month end type /hisab for a PDF and Excel report.
+40|Delete this entry?
+41|🔔 {#} new updates
+42|View
+43|Later
+44|← Back to Settings
+45|Chat
+46|Home
+47|Documents
+48|Vault
+49|Settings
+50|Sending to Google Drive…
+51|File not found.
+52|The database is not available.
+53|Only addresses starting with https:// work.
+54|Write what to look for.
+55|This site is already added.
+56|Added. The first scan runs in the background: it quietly remembers what is there now and notifies you when something new appears.
+57|Starting…
+58|❌ Error: {#}
+59|No sites.
+60|Checking all sites… the result appears under each one.
+61|All sites checked. See the result under each site.
+62|Enter a valid amount (for example 550 or 1250.50).
+63|Other
+64|🔔 Test
+65|Notifications are working. New updates will appear like this.
+66|Stopped.
+67|Read this file and summarise it.
+68|Thinking…
+69|Note 
+70|🔒 Saved as an encrypted note in the Vault ("{#}"). It was not sent to the AI.
+71|Could not open the Vault, so it was not saved.
+72|Main chat
+73|Working…
+74|Reading images or PDFs needs a Gemini, OpenAI or Claude key (Groq and DeepSeek cannot read images).
+75|Note
+76|Could not open the Vault.
+77|The file could not be read, or it is larger than 25 MB.
+78|"{#}" was saved to the Vault, encrypted.
+79|Could not save the file. ({#})
+80|"{#}" was moved to the Vault. It can now only be viewed after unlocking.
+81|Could not move it to the Vault. ({#})
+82|The file could not be opened.
+83|New chat
+84|Add AI
+85|Sahachor works with your own API key. The key is stored encrypted on this phone only. Easiest way: Google Gemini (free).
+86|1. Choose a provider
+87|2. Create a key
+88|Tap the button below, sign in, press "Create API key", then copy the key.
+89|Open the {} key page
+90|3. Paste it here
+91|API key
+92|Paste from clipboard
+93|Verify and connect
+94|Verifying…
+95|Testing…
+96|Network test
+97|Copy the result
+98|I'll do it later
+99|Voice does not work without microphone permission.
+100|Speech recognition is not available on this phone. Update the Google app.
+101|AI connected ({#} keys)
+102|No AI connected
+103|🔇 Stop
+104|Add a key
+105|Warning: the encrypted database could not be opened; chats, tasks and memory will not be saved.
+106|Please confirm
+107|Yes, do it
+108|Bengali
+109|🎤 Listening… speak ({#}) · press ⏹ when done
+110|Type, speak 🎤 or attach a file 📎…
+111|Send
+112|⚠ This looks like a secret
+113|Sending a password, PIN or card number to an AI server hands it to a third party and it also stays in the chat history. The safe place is an encrypted note in this phone's Vault.
+114|🔒 Save to Vault note
+115|Send to the AI anyway
+116|No tasks. Say in chat: "Remind me tomorrow at 9 am…"
+117|Nothing remembered yet. Say: "Remember that I …"
+118|Google permission was not granted.
+119|Contacting Google…
+120|No files yet. Say in chat: "/meeting …" or "Make a PDF from this information"
+121|Open in Google
+122|Zip all files
+123|Open
+124|Share
+125|Share
+126|Open in {#}
+127|Send to Google Drive
+128|Put in Vault
+129|Blue
+130|Green
+131|Purple
+132|Orange
+133|Teal
+134|Red
+135|App lock
+136|Unlock Sahachor
+137|Confirm with your fingerprint or screen lock
+138|Sahachor · LIFE EASY
+139|The app is locked
+140|Unlock
+141|Open the Vault
+142|Vault encryption could not be started on this phone.
+143|The Vault is locked
+144|Secret files here are encrypted and are never sent to any AI or the internet.
+145|Open with fingerprint / screen lock
+146|New secure note
+147|Name (for example: TIN password)
+148|Text or password
+149|This is encrypted and stays on this phone only; it never goes to an AI or the internet.
+150|Copy
+151|Close
+152|🔓 Vault open
+153|Lock
+154|Add file
+155|📝 Note / password
+156|The Vault has no files. Tap "Put in Vault" in the Documents tab, or add a file with the button above.
+157|Could not be read.
+158|Neon
+159|Light
+160|System
+161|⚙ Settings
+162|AI & keys
+163|No keys
+164|{#} keys · {#}
+165|No keys added.
+166|Model: {#}
+167| · key is not working
+168|＋ Add a key
+169|Look & documents
+170|Auto
+171|Theme: {#} · Document colour: {#}
+172|App theme
+173|Document colour (PDF, Word, slides)
+174|Voice
+175|On
+176|Language: {#} · Read answers aloud {#}
+177|Speaking language
+178|Send as soon as I finish speaking
+179|Sends to the agent automatically when you stop talking
+180|Read answers aloud
+181|The agent's answers are read with the phone's voice (in Bengali if a Bengali voice is installed)
+182|Notifications & updates
+183|Notifications on
+184|Notifications off
+185| · ticker {#}
+186|✅ Phone notifications are on.
+187|⚠ Phone notifications are off: new updates and reminders cannot be shown.
+188|Allow
+189|🔔 Send a test
+190|Sound & type
+191|News ticker
+192|Shows new updates as text running from right to left at the top of the app (it never covers anything). While the app is open no separate notification is sent.
+193|Pop-up window
+194|Shows a pop-up when new updates arrive
+195|Security
+196|App lock {#} · Screenshots {#}
+197|Asks for your fingerprint or screen lock when you return to the app
+198|Turn on app lock
+199|Turn off app lock
+200|Confirm it is you
+201|Block screenshots and screen recording
+202|The app's screen cannot be captured or recorded
+203|Memory & data
+204|What the AI remembers · clear chats
+205|The agent remembers your lasting facts and preferences (such as your name or writing style). It does not keep passwords or secrets.
+206|See what the AI remembers
+207|Delete all chat history
+208|On · documents without the logo
+209|Remove the logo from documents
+210|✅ Active: documents carry no LIFE EASY logo or name.
+211|Remove the LIFE EASY logo and name from documents (PDF, Word, slides…).
+212|Loading…
+213|Google Play is not reachable. This works in the app installed from the Play Store.
+214|The subscription plan has not been created in Play Console yet.
+215|Subscribe
+216|Restore purchase / check again
+217|Send documents to Drive
+218|In the Documents tab, open a file's ⋮ menu and tap "Send to Google Drive" to create a real Google Docs/Sheets/Slides file in your Drive. The app can only see files it created itself.
+219|About
+220|Version {#}
+221|Sahachor · LIFE EASY\nVersion {#}\nYour API keys and data stay encrypted on this phone only.
+222|Delete all chats?
+223|All chats and messages will be deleted. Tasks, memory, documents and the Vault stay.
+224|Sahachor
+225|Not yet
+226|every {#} days
+227|every {#} hours
+228|every {#} minutes
