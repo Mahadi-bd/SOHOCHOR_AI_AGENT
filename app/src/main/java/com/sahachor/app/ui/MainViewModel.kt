@@ -62,6 +62,7 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     val settings: AppSettings get() = app.settings
     val session: SessionLock get() = app.session
     val billing: BillingManager get() = app.billing
+    val speaking: StateFlow<Boolean> get() = app.speaker.speaking
 
     private val _driveMessage = MutableStateFlow<DriveMsg?>(null)
     val driveMessage: StateFlow<DriveMsg?> = _driveMessage
@@ -362,7 +363,9 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
                 val msgs = stored.map { ChatMsg(it.role, it.content) }.toMutableList()
                 CommandLibrary.expand(clean)?.let { if (msgs.isNotEmpty()) msgs[msgs.lastIndex] = msgs.last().copy(content = it + AttachmentFormat.suffix(files)) }
                 if (msgs.isNotEmpty() && hadImages) msgs[msgs.lastIndex] = msgs.last().copy(images = files.flatMap { it.images })
-                engine!!.extraContext = projectContext()
+                val st = app.settings
+                val persona = Persona.build(st.agentRole.value, st.agentTone.value, st.agentLength.value, st.customInstructions.value, com.sahachor.app.i18n.Languages.englishName(st.language.value))
+                engine!!.extraContext = listOfNotNull(persona, projectContext()).joinToString("\n\n")
                 handle(engine!!.run(msgs))
             }
         }
@@ -507,9 +510,10 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
         _chat.update { it.copy(status = null, elapsedSec = 0) }
         when (step) {
             is AgentStep.Reply -> {
-                record(Message(conversationId = cid ?: 0, role = "assistant", content = step.text, createdAt = System.currentTimeMillis()))
+                val shown = ReplyGuard.clean(step.text)
+                record(Message(conversationId = cid ?: 0, role = "assistant", content = shown, createdAt = System.currentTimeMillis()))
                 _chat.update { it.copy(sending = false, notice = null, hasProvider = app.router.hasProvider(), keys = keyCount()) }
-                if (app.settings.speakReplies.value) app.speaker.speak(step.text)
+                if (app.settings.speakReplies.value) app.speaker.speak(shown)
             }
             is AgentStep.Confirm -> _chat.update { it.copy(sending = false, pending = step.pending) }
             is AgentStep.Failed -> _chat.update { it.copy(sending = false, error = step.error, hasProvider = app.router.hasProvider(), keys = keyCount(), notice = if (hadImages) "ছবি বা PDF পড়তে Gemini, OpenAI বা Claude-এর কী লাগে (Groq ও DeepSeek ছবি পড়ে না)।" else it.notice) }

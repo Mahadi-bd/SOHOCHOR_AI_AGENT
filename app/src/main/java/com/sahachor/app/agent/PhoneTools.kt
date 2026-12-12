@@ -42,7 +42,7 @@ private class SetAlarmTool(p: PhoneActions) : PhoneTool(p) {
         if (h !in 0..23 || m !in 0..59) return ToolResult(false, "hour must be 0-23 and minute 0-59")
         val i = Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m)
             .putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label").take(80))
-        return phone.opened("Alarm %02d:%02d".format(h, m), phone.start(i))
+        return phone.opened("Alarm %02d:%02d".format(java.util.Locale.ROOT, h, m), phone.start(i))
     }
 }
 

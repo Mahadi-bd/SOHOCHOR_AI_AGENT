@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,8 +27,9 @@ fun NewsTicker(titles: List<String>, onOpen: () -> Unit, onClose: () -> Unit) {
         val one = titles.joinToString("     •     ")
         listOf(one, one, one).joinToString("     •     ") // repeated so even one short headline keeps running
     }
+    val pal = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Neon.cyan.copy(alpha = 0.20f), Neon.magenta.copy(alpha = 0.14f)))).padding(vertical = 2.dp),
+        Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(pal.glowA.copy(alpha = 0.20f), pal.glowB.copy(alpha = 0.14f)))).padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("🔔", Modifier.padding(start = 10.dp, end = 6.dp))

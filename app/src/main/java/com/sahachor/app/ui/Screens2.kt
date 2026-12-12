@@ -1,6 +1,9 @@
 package com.sahachor.app.ui
 
 import android.Manifest
+import com.sahachor.app.agent.Persona
+import com.sahachor.app.i18n.Languages
+import com.sahachor.app.i18n.Translator
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import android.content.Intent
@@ -201,14 +204,15 @@ private fun SettingsGroup(icon: String, title: String, summary: String, open: Bo
 
 /** A label with a drop-down list of choices (value to label pairs). */
 @Composable
-private fun ChoiceDropdown(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+private fun ChoiceDropdown(label: String, options: List<Pair<String, String>>, selected: String, raw: Boolean = false, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Box {
-            OutlinedButton(onClick = { open = true }) { Text((options.firstOrNull { it.first == selected }?.second ?: selected) + "  ▾") }
+            val shown = (options.firstOrNull { it.first == selected }?.second ?: selected) + "  ▾"
+            OutlinedButton(onClick = { open = true }) { if (raw) androidx.compose.material3.Text(shown) else Text(shown) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                options.forEach { (v, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { open = false; onSelect(v) }) }
+                options.forEach { (v, l) -> DropdownMenuItem(text = { if (raw) androidx.compose.material3.Text(l) else Text(l) }, onClick = { open = false; onSelect(v) }) }
             }
         }
     }
@@ -229,6 +233,11 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
     val voiceAuto by s.voiceAutoSend.collectAsState()
     val speak by s.speakReplies.collectAsState()
     val voiceLang by s.voiceLang.collectAsState()
+    val role by s.agentRole.collectAsState()
+    val tone by s.agentTone.collectAsState()
+    val length by s.agentLength.collectAsState()
+    val custom by s.customInstructions.collectAsState()
+    val lang by s.language.collectAsState()
     val ticker by s.tickerEnabled.collectAsState()
     val popup by s.popupEnabled.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
@@ -240,10 +249,30 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
     LaunchedEffect(Unit) { vm.refreshKeys() }
     fun toggle(key: String) { openGroup = if (openGroup == key) "" else key }
-    val themeLabel = mapOf("neon" to "নিওন", "dark" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম")[themeMode] ?: "নিওন"
+    val themeLabel = mapOf("neon" to "নিওন", "grove" to "গ্রিন-অরেঞ্জ", "dark" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম")[themeMode] ?: "নিওন"
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("⚙ সেটিংস", style = MaterialTheme.typography.headlineSmall)
+
+        SettingsGroup("🌐", "Language", "Now: " + Languages.byCode(lang).native, openGroup == "lang", { toggle("lang") }) {
+            ChoiceDropdown("Language", Languages.all.map { it.code to it.native }, lang, raw = true) { s.setLanguage(it); Translator.setLanguage(it) }
+            val prog = Translator.progress.value
+            if (prog != null) {
+                LinearProgressIndicator(progress = { prog.first.toFloat() / prog.second.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+                Text("Translating the app… ${prog.first}/${prog.second}", style = MaterialTheme.typography.bodySmall)
+            }
+            Translator.status.value?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (lang != "bn" && lang != "en") OutlinedButton(onClick = { Translator.retry() }) { Text("Translate again") }
+            Text("Bengali and English are built in. Other languages are translated once with your AI key and saved on this phone. Chose the wrong language by mistake? Open Settings → Language and pick English.", style = MaterialTheme.typography.bodySmall)
+        }
+
+        SettingsGroup("💼", "ভূমিকা ও ভাষাভঙ্গি", (Persona.roles.firstOrNull { it.id == role }?.label ?: "") + " · " + (Persona.tones.firstOrNull { it.id == tone }?.label ?: ""), openGroup == "persona", { toggle("persona") }) {
+            ChoiceDropdown("এজেন্ট কোন ভূমিকায় কাজ করবে", Persona.roles.map { it.id to it.label }, role) { s.setAgentRole(it) }
+            ChoiceDropdown("কথার ধরন (Tone of voice)", Persona.tones.map { it.id to it.label }, tone) { s.setAgentTone(it) }
+            ChoiceDropdown("উত্তরের দৈর্ঘ্য", Persona.lengths.map { it.id to it.label }, length) { s.setAgentLength(it) }
+            OutlinedTextField(value = custom, onValueChange = { s.setCustomInstructions(it) }, modifier = Modifier.fillMaxWidth(), minLines = 3, label = { Text("আপনার নিজের নির্দেশনা (ঐচ্ছিক)") })
+            Text("যেমন: \"সবসময় সংক্ষেপে বুলেট পয়েন্টে লিখবে\"। এজেন্ট সব চ্যাটে এটা মেনে চলবে।", style = MaterialTheme.typography.bodySmall)
+        }
 
         SettingsGroup("🤖", "AI ও কী", if (keys.isEmpty()) "কোনো কী নেই" else "${keys.size}টি কী · ${keys.first().type.label}", openGroup == "ai", { toggle("ai") }) {
             if (keys.isEmpty()) Text("কোনো কী যোগ করা নেই।", style = MaterialTheme.typography.bodySmall)
@@ -260,7 +289,7 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
         }
 
         SettingsGroup("🎨", "চেহারা ও ডকুমেন্ট", "থিম: $themeLabel · ডকুমেন্ট রং: ${if (docTheme == "auto") "অটো" else (paletteLabels[docTheme] ?: docTheme)}", openGroup == "look", { toggle("look") }) {
-            ChoiceDropdown("অ্যাপের থিম", listOf("neon" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম"), if (themeMode == "dark") "neon" else themeMode) { s.setThemeMode(it) }
+            ChoiceDropdown("অ্যাপের থিম", listOf("neon" to "নিওন", "grove" to "গ্রিন-অরেঞ্জ", "light" to "হালকা", "system" to "সিস্টেম"), if (themeMode == "dark") "neon" else themeMode) { s.setThemeMode(it) }
             ChoiceDropdown("ডকুমেন্টের রং (PDF, Word, স্লাইড)", listOf("auto" to "অটো") + Palette.names.map { it to (paletteLabels[it] ?: it) }, docTheme) { s.setDocTheme(it) }
         }
 

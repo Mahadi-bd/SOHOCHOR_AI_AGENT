@@ -10,6 +10,9 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 /** Plain text for the voice: no links, no markdown symbols. Long text is split into chunks so nothing is cut off. */
@@ -195,8 +198,13 @@ class Speaker(context: Context) {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var pending: List<String>? = null
+    private var lastId = ""
+    private val _speaking = MutableStateFlow(false)
+    /** True while the voice is reading an answer aloud. */
+    val speaking: StateFlow<Boolean> = _speaking
 
     private fun play(t: TextToSpeech, chunks: List<String>) {
+        lastId = "sahachor-${chunks.lastIndex}"
         chunks.forEachIndexed { i, c -> t.speak(c, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "sahachor-$i") }
     }
 
@@ -207,6 +215,12 @@ class Speaker(context: Context) {
             if (status == TextToSpeech.SUCCESS && t != null) {
                 if (t.setLanguage(Locale("bn", "BD")) < TextToSpeech.LANG_AVAILABLE) t.setLanguage(Locale.getDefault())
                 ready = true
+                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { _speaking.value = true }
+                    override fun onDone(utteranceId: String?) { if (utteranceId == lastId) _speaking.value = false }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { _speaking.value = false }
+                })
                 val p = pending
                 if (p != null) { pending = null; play(t, p) }
             }
@@ -222,5 +236,5 @@ class Speaker(context: Context) {
         if (ready && t != null) play(t, chunks) else pending = chunks
     }
 
-    fun stop() { pending = null; tts?.stop() }
+    fun stop() { pending = null; _speaking.value = false; tts?.stop() }
 }

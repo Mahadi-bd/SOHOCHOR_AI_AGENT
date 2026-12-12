@@ -32,7 +32,7 @@ object Finance {
     val incomeCategories = listOf("বেতন", "ব্যবসা", "উপহার", "অন্যান্য")
     private val months = listOf("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")
 
-    private fun monthStart(offset: Int, now: Long): Calendar = Calendar.getInstance().apply {
+    private fun monthStart(offset: Int, now: Long): Calendar = Calendar.getInstance(java.util.Locale.ROOT).apply {
         timeInMillis = now
         set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         add(Calendar.MONTH, offset)
@@ -45,6 +45,12 @@ object Finance {
         return Pair(start.timeInMillis, end.timeInMillis)
     }
 
+    /** Month name (Bengali, translated on screen) and year. */
+    fun monthParts(offset: Int, now: Long = System.currentTimeMillis()): Pair<String, Int> {
+        val c = monthStart(offset, now)
+        return Pair(months[c.get(Calendar.MONTH)], c.get(Calendar.YEAR))
+    }
+
     fun monthLabel(offset: Int, now: Long = System.currentTimeMillis()): String {
         val c = monthStart(offset, now)
         return months[c.get(Calendar.MONTH)] + " " + c.get(Calendar.YEAR)
@@ -55,7 +61,7 @@ object Finance {
         val m = Regex("^(\\d{4})-(\\d{1,2})$").matchEntire(ym.trim()) ?: return null
         val y = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt()
         if (mo !in 1..12) return null
-        val start = Calendar.getInstance().apply { clear(); set(y, mo - 1, 1) }
+        val start = Calendar.getInstance(java.util.Locale.ROOT).apply { clear(); set(y, mo - 1, 1) }
         val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
         return Pair(start.timeInMillis, end.timeInMillis)
     }
@@ -65,7 +71,7 @@ object Finance {
         val m = Regex("^(\\d{4})-(\\d{1,2})-(\\d{1,2})$").matchEntire(text.trim()) ?: return null
         val (y, mo, d) = m.destructured
         if (mo.toInt() !in 1..12 || d.toInt() !in 1..31) return null
-        return Calendar.getInstance().apply { clear(); set(y.toInt(), mo.toInt() - 1, d.toInt(), 12, 0, 0) }.timeInMillis
+        return Calendar.getInstance(java.util.Locale.ROOT).apply { clear(); set(y.toInt(), mo.toInt() - 1, d.toInt(), 12, 0, 0) }.timeInMillis
     }
 
     fun summarize(kinds: List<String>, amounts: List<Long>, categories: List<String>): Summary {

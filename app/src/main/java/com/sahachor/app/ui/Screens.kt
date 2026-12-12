@@ -106,6 +106,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
     var voiceNote by remember { mutableStateOf<String?>(null) }
     val voiceAuto by vm.settings.voiceAutoSend.collectAsState()
     val speakOn by vm.settings.speakReplies.collectAsState()
+    val speaking by vm.speaking.collectAsState()
     val voiceLang by vm.settings.voiceLang.collectAsState()
     val activeConv by vm.activeConversation.collectAsState()
     val projects by vm.projects.collectAsState()
@@ -152,7 +153,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
                     val pn = projects.firstOrNull { it.id == activeConv?.projectId }?.name
                     Text((if (state.hasProvider) "AI সংযুক্ত (${state.keys}টি কী)" else "AI যুক্ত নেই") + (pn?.let { " · 📁 $it" } ?: "") + " · /help", style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
-                if (speakOn) TextButton(onClick = { vm.stopSpeaking() }) { Text("🔇") }
+                if (speakOn && speaking) TextButton(onClick = { vm.stopSpeaking() }) { Text("🔇 থামান") }
                 TextButton(onClick = { showHistory = true }) { Text("🗂") }
                 TextButton(onClick = { vm.newChat() }) { Text("＋") }
                 if (!state.hasProvider) TextButton(onClick = onAddKey) { Text("কী যোগ করুন") }
@@ -164,7 +165,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
                 val mine = m.role == "user"
                 Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                     Surface(shape = MaterialTheme.shapes.large, color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (mine) 0.7f else 0.35f))) {
-                        SelectionContainer { Text(if (mine) AttachmentFormat.display(m.content) else m.content, Modifier.padding(10.dp).widthIn(max = 300.dp)) }
+                        SelectionContainer { if (mine) RawText(AttachmentFormat.display(m.content), Modifier.padding(12.dp).widthIn(max = 320.dp)) else MarkdownText(m.content, Modifier.padding(12.dp).widthIn(max = 320.dp)) }
                     }
                 }
             }

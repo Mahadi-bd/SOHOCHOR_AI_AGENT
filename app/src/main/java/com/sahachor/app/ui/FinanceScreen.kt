@@ -22,7 +22,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -69,7 +68,8 @@ fun FinanceScreen(vm: MainViewModel) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { vm.selectFinanceMonth(offset - 1) }) { Text("◀") }
-                Text(Finance.monthLabel(offset), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                val mp = Finance.monthParts(offset)
+                Text(com.sahachor.app.i18n.Translator.tr(mp.first) + " " + mp.second, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 TextButton(enabled = offset < 0, onClick = { vm.selectFinanceMonth(offset + 1) }) { Text("▶") }
             }
         }
@@ -91,7 +91,7 @@ fun FinanceScreen(vm: MainViewModel) {
                         Column {
                             Row { Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); Text("${Money.format(v)} · ${(v * 100 / s.expense.coerceAtLeast(1L))}%", style = MaterialTheme.typography.bodySmall) }
                             Box(Modifier.fillMaxWidth().height(8.dp).clip(MaterialTheme.shapes.small).background(Color(0x22FFFFFF))) {
-                                Box(Modifier.fillMaxWidth((v.toFloat() / top).coerceIn(0.02f, 1f)).height(8.dp).clip(MaterialTheme.shapes.small).background(Neon.cyan))
+                                Box(Modifier.fillMaxWidth((v.toFloat() / top).coerceIn(0.02f, 1f)).height(8.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.primary))
                             }
                         }
                     }

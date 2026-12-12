@@ -59,6 +59,7 @@ class SahachorApp : Application() {
         router = LlmRouter(secrets)
         scheduler = ReminderScheduler(this)
         Notifier.ensureChannel(this)
+        com.sahachor.app.i18n.Translator.init(this, router, appScope, settings.language.value)
         try { WatchScheduler.ensurePeriodic(this) } catch (e: Exception) { /* background checks are optional */ }
         // The paid tier is remembered (encrypted) so documents stay unbranded offline; Play Billing confirms it again on every start.
         Entitlements.set(secrets.get("pro_v1") == "1")

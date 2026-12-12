@@ -12,6 +12,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.sahachor.app.i18n.Languages
+import com.sahachor.app.i18n.Translator
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
@@ -44,8 +48,13 @@ class MainActivity : FragmentActivity() {
         }
         setContent {
             val mode by app.settings.themeMode.collectAsState()
-            val neon = when (mode) { "light" -> false; "system" -> isSystemInDarkTheme(); else -> true } // "neon" and the old "dark" both mean the neon look
-            MaterialTheme(colorScheme = if (neon) neonScheme() else lightColorScheme()) {
+            val lang by app.settings.language.collectAsState()
+            LaunchedEffect(lang) { if (Translator.current != lang) Translator.setLanguage(lang) }
+            val layoutDir = if (Languages.byCode(lang).rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            val look = when (mode) { "light" -> "light"; "grove" -> "grove"; "system" -> if (isSystemInDarkTheme()) "neon" else "light"; else -> "neon" } // "neon" and the old "dark" both mean the neon look
+            val scheme = when (look) { "light" -> lightColorScheme(); "grove" -> groveScheme(); else -> neonScheme() }
+            CompositionLocalProvider(LocalPalette provides (if (look == "grove") grovePalette else neonPalette), LocalLayoutDirection provides layoutDir) {
+            MaterialTheme(colorScheme = scheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     val vm: MainViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
@@ -105,6 +114,7 @@ class MainActivity : FragmentActivity() {
                     }
                     }
                 }
+            }
             }
         }
     }
