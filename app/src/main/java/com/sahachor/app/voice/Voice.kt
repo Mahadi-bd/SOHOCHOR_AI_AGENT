@@ -208,12 +208,19 @@ class Speaker(context: Context) {
         chunks.forEachIndexed { i, c -> t.speak(c, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "sahachor-$i") }
     }
 
+    private var tag = "bn-BD"
+
+    private fun applyLanguage(t: TextToSpeech) {
+        val wanted = Locale.forLanguageTag(tag)
+        if (t.setLanguage(wanted) < TextToSpeech.LANG_AVAILABLE) t.setLanguage(Locale.getDefault())
+    }
+
     private fun ensure() {
         if (tts != null) return
         tts = TextToSpeech(appCtx) { status ->
             val t = tts
             if (status == TextToSpeech.SUCCESS && t != null) {
-                if (t.setLanguage(Locale("bn", "BD")) < TextToSpeech.LANG_AVAILABLE) t.setLanguage(Locale.getDefault())
+                applyLanguage(t)
                 ready = true
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) { _speaking.value = true }
@@ -228,12 +235,13 @@ class Speaker(context: Context) {
     }
 
     /** Reads the whole text (in pieces), not only the first part. */
-    fun speak(text: String) {
+    fun speak(text: String, languageTag: String = "bn-BD") {
         val chunks = SpeechText.chunks(text)
         if (chunks.isEmpty()) return
+        tag = languageTag
         ensure()
         val t = tts
-        if (ready && t != null) play(t, chunks) else pending = chunks
+        if (ready && t != null) { applyLanguage(t); play(t, chunks) } else pending = chunks
     }
 
     fun stop() { pending = null; _speaking.value = false; tts?.stop() }

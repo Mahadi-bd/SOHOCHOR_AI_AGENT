@@ -7,9 +7,17 @@ class PersonaTest {
     @Test fun stylePromptCarriesRoleToneLengthLanguageAndOwnRules() {
         val p = Persona.build("analyst", "formal", "short", "always cite sources", "Hindi")
         assertTrue(p.contains("corporate analyst") && p.contains("formal") && p.contains("brief") && p.contains("Hindi") && p.contains("always cite sources"))
-        assertTrue(Persona.build("nonsense", "x", "y", "", "Bengali").contains("personal assistant"))
+        assertTrue(Persona.build("nonsense", "x", "y", "", "Bengali").contains("choose the most suitable"))
         assertFalse(Persona.build("hr", "friendly", "detailed", "  ", "English").contains("own standing instructions"))
-        assertEquals(6, Persona.roles.size); assertEquals(3, Persona.tones.size)
+        assertEquals(7, Persona.roles.size); assertEquals(4, Persona.tones.size); assertEquals("auto", Persona.roles.first().id)
+    }
+
+    @Test fun escapedToolCallsAreStillRun() {
+        val call = ToolCallParser.parse("{\\\"tool\\\": \\\"finance_summary\\\", \\\"args\\\": {\\\"period\\\": \\\"2026-12\\\"}}")!!
+        assertEquals("finance_summary", call.tool)
+        assertEquals("2026-12", call.args.getString("period"))
+        assertEquals("x", ToolCallParser.parse("{\"tool\": \"x\", \"args\": {}}")!!.tool)
+        assertEquals(ReplyGuard.FALLBACK, ReplyGuard.clean("{\\\"tool\\\": \\\"y\\\"}"))
     }
 
     @Test fun rawToolErrorsNeverReachTheUser() {

@@ -293,8 +293,8 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
             ChoiceDropdown("ডকুমেন্টের রং (PDF, Word, স্লাইড)", listOf("auto" to "অটো") + Palette.names.map { it to (paletteLabels[it] ?: it) }, docTheme) { s.setDocTheme(it) }
         }
 
-        SettingsGroup("🎙", "ভয়েস", "ভাষা: ${if (voiceLang.startsWith("bn")) "বাংলা" else "English"} · উত্তর পড়া ${if (speak) "চালু" else "বন্ধ"}", openGroup == "voice", { toggle("voice") }) {
-            ChoiceDropdown("কথা বলার ভাষা", listOf("bn-BD" to "বাংলা", "en-US" to "English"), voiceLang) { s.setVoiceLang(it) }
+        SettingsGroup("🎙", "ভয়েস", "ভাষা: ${if (voiceLang == "auto") Languages.byCode(lang).native else Languages.nativeOfTag(voiceLang)} · উত্তর পড়া ${if (speak) "চালু" else "বন্ধ"}", openGroup == "voice", { toggle("voice") }) {
+            ChoiceDropdown("কথা বলার ভাষা", listOf("auto" to Translator.tr("অটো (অ্যাপের ভাষা অনুযায়ী)")) + Languages.all.map { it.speech to it.native }, voiceLang, raw = true) { s.setVoiceLang(it) }
             SwitchRow("কথা শেষ হলেই পাঠান", "মাইকে বলা শেষ হলে নিজে থেকে এজেন্টকে পাঠাবে", voiceAuto) { s.setVoiceAutoSend(it) }
             SwitchRow("উত্তর পড়ে শোনান", "এজেন্টের উত্তর ফোনের ভয়েসে পড়বে (বাংলা ভয়েস ইনস্টল থাকলে বাংলায়)", speak) { s.setSpeakReplies(it) }
         }

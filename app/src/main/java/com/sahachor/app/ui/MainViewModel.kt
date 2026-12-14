@@ -513,7 +513,7 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
                 val shown = ReplyGuard.clean(step.text)
                 record(Message(conversationId = cid ?: 0, role = "assistant", content = shown, createdAt = System.currentTimeMillis()))
                 _chat.update { it.copy(sending = false, notice = null, hasProvider = app.router.hasProvider(), keys = keyCount()) }
-                if (app.settings.speakReplies.value) app.speaker.speak(shown)
+                if (app.settings.speakReplies.value) app.speaker.speak(shown, com.sahachor.app.i18n.Languages.voiceTag(app.settings.voiceLang.value, app.settings.language.value))
             }
             is AgentStep.Confirm -> _chat.update { it.copy(sending = false, pending = step.pending) }
             is AgentStep.Failed -> _chat.update { it.copy(sending = false, error = step.error, hasProvider = app.router.hasProvider(), keys = keyCount(), notice = if (hadImages) "ছবি বা PDF পড়তে Gemini, OpenAI বা Claude-এর কী লাগে (Groq ও DeepSeek ছবি পড়ে না)।" else it.notice) }

@@ -11,7 +11,16 @@ data class ToolCall(val tool: String, val args: JSONObject)
 
 /** Providers differ on tool-calling APIs, so the agent uses one portable protocol: the model replies with a JSON object. */
 object ToolCallParser {
+    /** Some models write the call with backslash-escaped quotes ({\"tool\": \"x\"}); that is read too. */
+    private fun unescapeQuotes(t: String): String = if (t.contains("\\\"")) t.replace("\\\"", "\"") else t
+
     fun parse(text: String): ToolCall? {
+        parseRaw(text)?.let { return it }
+        val fixed = unescapeQuotes(text)
+        return if (fixed != text) parseRaw(fixed) else null
+    }
+
+    private fun parseRaw(text: String): ToolCall? {
         var i = text.indexOf('{')
         while (i >= 0) {
             val end = matchEnd(text, i)
@@ -29,7 +38,7 @@ object ToolCallParser {
 
     /** True when the model clearly tried a tool call but the JSON is malformed (so we can ask it to resend). */
     fun looksLikeBrokenCall(text: String): Boolean {
-        val t = text.trimStart().removePrefix("```json").removePrefix("```").trimStart()
+        val t = unescapeQuotes(text).trimStart().removePrefix("```json").removePrefix("```").trimStart()
         return t.startsWith("{") && t.contains("\"tool\"")
     }
 

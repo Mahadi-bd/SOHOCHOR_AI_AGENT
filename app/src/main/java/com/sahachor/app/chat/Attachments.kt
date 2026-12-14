@@ -52,7 +52,8 @@ object AttachmentFormat {
     private val block = Regex("\n\n📎 ([^\n]+)\n<<<\n[\\s\\S]*?\n>>>")
 
     /** The same message for the screen: the file text is folded into a one-line note. */
-    fun display(content: String): String = block.replace(content) { "\n\n📎 ${it.groupValues[1]} (লেখা পড়া হয়েছে)" }
+    fun display(content: String, tr: (String) -> String = { it }): String =
+        block.replace(content) { tr("\n\n📎 ${it.groupValues[1]} (লেখা পড়া হয়েছে)") }.replace(" (ছবি/PDF পড়া হয়েছে)", tr(" (ছবি/PDF পড়া হয়েছে)"))
 }
 
 object AttachmentReader {

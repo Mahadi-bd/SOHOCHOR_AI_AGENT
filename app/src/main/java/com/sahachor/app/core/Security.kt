@@ -15,9 +15,9 @@ class AppSettings(ctx: Context) {
     val docTheme = MutableStateFlow(prefs.getString("doc_theme", "auto") ?: "auto")    // auto | blue | green | ...
     val appLock = MutableStateFlow(prefs.getBoolean("app_lock", false))
     val secureScreen = MutableStateFlow(prefs.getBoolean("secure_screen", false))
-    val agentRole = MutableStateFlow(prefs.getString("agent_role", "assistant") ?: "assistant")
-    val agentTone = MutableStateFlow(prefs.getString("agent_tone", "professional") ?: "professional")
-    val agentLength = MutableStateFlow(prefs.getString("agent_length", "balanced") ?: "balanced")
+    val agentRole = MutableStateFlow(prefs.getString("agent_role", "auto") ?: "auto")
+    val agentTone = MutableStateFlow(prefs.getString("agent_tone", "auto") ?: "auto")
+    val agentLength = MutableStateFlow(prefs.getString("agent_length", "auto") ?: "auto")
     val customInstructions = MutableStateFlow(prefs.getString("custom_instructions", "") ?: "")
     val language = MutableStateFlow(prefs.getString("app_language", "bn") ?: "bn")
     val tickerEnabled = MutableStateFlow(prefs.getBoolean("ticker_enabled", true))   // moving news strip at the top of the app
@@ -25,7 +25,7 @@ class AppSettings(ctx: Context) {
     val watchSeenAt = MutableStateFlow(prefs.getLong("watch_seen_at", 0L))
     val voiceAutoSend = MutableStateFlow(prefs.getBoolean("voice_auto_send", true))   // send the sentence as soon as speaking ends
     val speakReplies = MutableStateFlow(prefs.getBoolean("speak_replies", false))     // read answers aloud
-    val voiceLang = MutableStateFlow(prefs.getString("voice_lang", "bn-BD") ?: "bn-BD") // bn-BD | en-US
+    val voiceLang = MutableStateFlow(prefs.getString("voice_lang2", "auto") ?: "auto") // auto (follow the app language) or a language tag such as bn-BD
 
     fun setThemeMode(v: String) { prefs.edit().putString("theme", v).apply(); themeMode.value = v }
     fun setDocTheme(v: String) { prefs.edit().putString("doc_theme", v).apply(); docTheme.value = v }
@@ -40,7 +40,7 @@ class AppSettings(ctx: Context) {
     fun setWatchSeenAt(v: Long) { prefs.edit().putLong("watch_seen_at", v).apply(); watchSeenAt.value = v }
     fun setVoiceAutoSend(v: Boolean) { prefs.edit().putBoolean("voice_auto_send", v).apply(); voiceAutoSend.value = v }
     fun setSpeakReplies(v: Boolean) { prefs.edit().putBoolean("speak_replies", v).apply(); speakReplies.value = v }
-    fun setVoiceLang(v: String) { prefs.edit().putString("voice_lang", v).apply(); voiceLang.value = v }
+    fun setVoiceLang(v: String) { prefs.edit().putString("voice_lang2", v).apply(); voiceLang.value = v }
     fun setSecureScreen(v: Boolean) { prefs.edit().putBoolean("secure_screen", v).apply(); secureScreen.value = v }
 }
 

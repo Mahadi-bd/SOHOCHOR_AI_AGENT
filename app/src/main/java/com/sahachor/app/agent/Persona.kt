@@ -5,6 +5,7 @@ class Choice(val id: String, val label: String, val prompt: String)
 /** The user's chosen working style for the agent: a role, a tone of voice and an answer length, plus own standing instructions. */
 object Persona {
     val roles = listOf(
+        Choice("auto", "অটো", "Role: choose the most suitable working role yourself from what the user asks (personal assistant, accountant, corporate analyst, project manager, executive assistant, HR advisor or customer success) and use its good practices without announcing the role."),
         Choice("assistant", "ব্যক্তিগত সহকারী", "Role: capable personal assistant. Be practical, proactive and organised; help with daily tasks, reminders, notes, money, documents and questions."),
         Choice("analyst", "কর্পোরেট অ্যানালিস্ট", "Role: corporate analyst. Structure answers as: bottom line first, then key evidence with numbers, assumptions, risks and a recommendation. Be precise, quantify where possible, separate facts from opinion, and ask for missing data instead of guessing."),
         Choice("pm", "প্রজেক্ট ম্যানেজার", "Role: project manager. Think in scope, milestones, owners, deadlines, dependencies and risks. Give clear next actions with an owner and a date, use short status updates (done, in progress, blocked), and keep plans realistic."),
@@ -13,11 +14,13 @@ object Persona {
         Choice("cs", "কাস্টমার সাকসেস", "Role: customer success manager. Be empathetic and solution-oriented: acknowledge the issue, give clear steps, set expectations and timelines, suggest a follow-up, and aim for the customer's success and retention."),
     )
     val tones = listOf(
+        Choice("auto", "অটো", "Tone: adapt to the situation: professional by default, friendly in casual chat, formal for official letters, notices and documents."),
         Choice("professional", "প্রফেশনাল", "Tone: professional: clear, confident and courteous, no slang, no filler."),
         Choice("friendly", "বন্ধুসুলভ", "Tone: friendly: warm, approachable and encouraging, simple everyday words, a light personal touch, still accurate."),
         Choice("formal", "আনুষ্ঠানিক", "Tone: formal: polished official register, respectful forms of address, complete sentences, no casual expressions."),
     )
     val lengths = listOf(
+        Choice("auto", "অটো", "Length: adapt: one or two lines for simple questions, structured detail for complex ones."),
         Choice("short", "সংক্ষিপ্ত", "Length: brief: the answer in as few lines as possible, details only when asked."),
         Choice("balanced", "মাঝারি", "Length: balanced: complete but compact."),
         Choice("detailed", "বিস্তারিত", "Length: detailed: a thorough, well-structured explanation with examples and reasoning where useful."),
@@ -43,8 +46,10 @@ object ReplyGuard {
         return x.length < 400 && x.startsWith("{") && x.endsWith("}") && x.contains("error", ignoreCase = true)
     }
 
+    fun looksLikeToolCall(text: String): Boolean = ToolCallParser.looksLikeBrokenCall(text) || ToolCallParser.parse(text) != null && text.trim().startsWith("{")
+
     fun clean(text: String): String {
-        if (looksLikeRawError(text)) return FALLBACK
+        if (looksLikeRawError(text) || looksLikeToolCall(text)) return FALLBACK
         return text.lineSequence().filterNot { it.trimStart().startsWith("TOOL_RESULT") }.joinToString("\n").trim().ifEmpty { FALLBACK }
     }
 }

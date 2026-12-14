@@ -83,5 +83,18 @@ object Finance {
         return Summary(income, expense, cat.entries.sortedByDescending { it.value }.map { Pair(it.key, it.value) })
     }
 
+    /** A named period as [from, to) with a label: today, week, month, last_month, YYYY-MM or all. Null when unknown. */
+    fun range(period: String, now: Long): Triple<Long, Long, String>? {
+        val p = period.trim().lowercase(java.util.Locale.ROOT).ifEmpty { "month" }
+        return when (p) {
+            "today" -> Triple(Calendar.getInstance(java.util.Locale.ROOT).apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis, now + 1, "আজ")
+            "week" -> Triple(now - 7 * 86_400_000L, now + 1, "শেষ ৭ দিন")
+            "month" -> monthRange(0, now).let { Triple(it.first, it.second, monthLabel(0, now)) }
+            "last_month" -> monthRange(-1, now).let { Triple(it.first, it.second, monthLabel(-1, now)) }
+            "all" -> Triple(0L, Long.MAX_VALUE, "সব সময়")
+            else -> rangeOfYearMonth(p)?.let { Triple(it.first, it.second, p) }
+        }
+    }
+
     fun cleanKind(raw: String): String = if (raw.trim().lowercase() in setOf("income", "আয়", "earning", "received")) "income" else "expense"
 }

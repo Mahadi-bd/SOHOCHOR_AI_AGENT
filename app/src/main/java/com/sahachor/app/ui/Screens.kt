@@ -107,7 +107,9 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
     val voiceAuto by vm.settings.voiceAutoSend.collectAsState()
     val speakOn by vm.settings.speakReplies.collectAsState()
     val speaking by vm.speaking.collectAsState()
-    val voiceLang by vm.settings.voiceLang.collectAsState()
+    val voiceSetting by vm.settings.voiceLang.collectAsState()
+    val appLang by vm.settings.language.collectAsState()
+    val voiceLang = com.sahachor.app.i18n.Languages.voiceTag(voiceSetting, appLang)
     val activeConv by vm.activeConversation.collectAsState()
     val projects by vm.projects.collectAsState()
     var showHistory by remember { mutableStateOf(false) }
@@ -165,7 +167,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
                 val mine = m.role == "user"
                 Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                     Surface(shape = MaterialTheme.shapes.large, color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (mine) 0.7f else 0.35f))) {
-                        SelectionContainer { if (mine) RawText(AttachmentFormat.display(m.content), Modifier.padding(12.dp).widthIn(max = 320.dp)) else MarkdownText(m.content, Modifier.padding(12.dp).widthIn(max = 320.dp)) }
+                        SelectionContainer { if (mine) RawText(AttachmentFormat.display(m.content) { com.sahachor.app.i18n.Translator.tr(it) }, Modifier.padding(12.dp).widthIn(max = 320.dp)) else MarkdownText(m.content, Modifier.padding(12.dp).widthIn(max = 320.dp)) }
                     }
                 }
             }
@@ -185,7 +187,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
                 }
             }
         }
-        if (listening) Text("🎤 শুনছি… বলুন (${if (voiceLang.startsWith("bn")) "বাংলা" else "English"}) · শেষ হলে ⏹ চাপুন", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
+        if (listening) Text("🎤 শুনছি… বলুন ({#}) · শেষ হলে ⏹ চাপুন".replace("{#}", com.sahachor.app.i18n.Languages.nativeOfTag(voiceLang)), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
         voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (state.attachments.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             state.attachments.forEachIndexed { i, n -> FilterChip(selected = true, onClick = { vm.removeAttachment(i) }, label = { Text("📎 ${n.take(24)} ✕") }) }
