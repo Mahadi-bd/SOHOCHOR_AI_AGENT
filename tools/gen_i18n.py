@@ -7,7 +7,7 @@ import glob, json, os, re, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'src', 'main')
 SRC = os.path.join(ROOT, 'java', 'com', 'sahachor', 'app')
 FILES = (glob.glob(SRC + '/ui/*.kt') + [os.path.join(SRC, p) for p in (
-    'finance/Finance.kt', 'llm/Models.kt', 'llm/KeySetup.kt', 'llm/LlmRouter.kt', 'llm/NetCheck.kt', 'reminders/Reminders.kt', 'voice/Voice.kt',
+    'finance/Finance.kt', 'finance/Ledger.kt', 'finance/FinanceReport.kt', 'agent/FinanceTools.kt', 'llm/Models.kt', 'llm/KeySetup.kt', 'llm/LlmRouter.kt', 'llm/NetCheck.kt', 'reminders/Reminders.kt', 'voice/Voice.kt',
     'core/Security.kt', 'billing/BillingManager.kt', 'google/GoogleDrive.kt', 'chat/Attachments.kt', 'watch/WatchEngine.kt', 'watch/Fetching.kt', 'agent/Persona.kt')])
 BN = re.compile(r'[\u0980-\u09FF]')
 IDENT0 = re.compile(r'[A-Za-z_]')
@@ -54,6 +54,8 @@ def parse_string(s, i, found):
 
 def scan(path):
     s = open(path, encoding='utf-8').read()
+    if path.endswith('Ledger.kt'):
+        s = '\n'.join(l for l in s.split('\n') if not re.match(r'^\s*add\(', l))
     found = []
     i, n = 0, len(s)
     while i < n:
