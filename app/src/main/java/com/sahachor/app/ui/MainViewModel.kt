@@ -23,6 +23,11 @@ import com.sahachor.app.chat.AttachmentFormat
 import com.sahachor.app.chat.AttachmentReader
 import com.sahachor.app.core.SecretGuard
 import com.sahachor.app.finance.Finance
+import com.sahachor.app.finance.Statement
+import com.sahachor.app.finance.Ledger
+import com.sahachor.app.finance.Kinds
+import com.sahachor.app.finance.FinanceReports
+import com.sahachor.app.agent.FinanceCtx
 import com.sahachor.app.finance.Money
 import com.sahachor.app.google.DriveExporter
 import com.sahachor.app.reminders.Notifier
@@ -98,8 +103,14 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     /** Finds the user has not looked at yet (newer than the moment the Home feed was last opened). */
     val unseenWatchItems: StateFlow<List<WatchItem>> = combine(_watchItems, app.settings.watchSeenAt) { items, seen -> items.filter { it.discoveredAt > seen } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val _txns = MutableStateFlow<List<Txn>>(emptyList())
-    val txns: StateFlow<List<Txn>> = _txns
+    private val _books = MutableStateFlow<List<Book>>(emptyList())
+    val books: StateFlow<List<Book>> = _books
+    private val _activeBook = MutableStateFlow(app.settings.financeBook.value)
+    val activeBook: StateFlow<Long> = _activeBook
+    private val _statement = MutableStateFlow<Statement?>(null)
+    val statement: StateFlow<Statement?> = _statement
+    private val _reportMessage = MutableStateFlow<String?>(null)
+    val reportMessage: StateFlow<String?> = _reportMessage
     private val _financeOffset = MutableStateFlow(0)
     val financeOffset: StateFlow<Int> = _financeOffset
     private var txnJob: kotlinx.coroutines.Job? = null
@@ -153,7 +164,11 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
         cid = id
         ready.complete(Unit)
         openConversation(id)
+        try {
+            if (d.books().count() == 0) d.books().insert(Book(id = 1, name = "ব্যক্তিগত", kind = "personal", openingMinor = 0, createdAt = System.currentTimeMillis()))
+        } catch (e: Exception) { /* the screen will show an empty book list */ }
         coroutineScope {
+            launch { d.books().all().collect { _books.value = it } }
             selectFinanceMonth(0)
             launch { d.chat().conversations().collect { _conversations.value = it } }
             launch { d.projects().all().collect { _projects.value = it } }
@@ -165,13 +180,16 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
         }
     }
 
+    private fun fin(d: AppDatabase) = FinanceCtx(d.txns(), d.books(), { _activeBook.value }, app, app.documents)
+
     private fun buildEngine(d: AppDatabase?): AgentEngine {
         val tools: List<Tool> = buildList {
             add(FetchUrlTool())
             add(CreateDocumentTool(app.documents) { app.settings.docTheme.value.takeIf { it != "auto" } })
             add(ZipDocumentsTool(app.documents)); addAll(PhoneTools.all(app))
             if (d != null) addAll(listOf(
-                AddTransactionTool(d.txns()), FinanceSummaryTool(d.txns()), DeleteTransactionTool(d.txns()),
+                AddTransactionsTool(fin(d)), AddTransactionsTool(fin(d), "add_transaction"), FinanceSummaryTool(fin(d)), ListDuesTool(fin(d)), CreateBookTool(fin(d)),
+                SetOpeningBalanceTool(fin(d)), ListBooksTool(fin(d)), FinanceReportTool(fin(d)), DeleteTransactionTool(fin(d)),
                 WatchAddTool(d.watch(), app), WatchListTool(d.watch()), WatchRemoveTool(d.watch()), WatchCheckNowTool(app),
                 SearchSiteTool(WatchEngine(app, d.watch(), app.router, notify = { t, x, u, i -> Notifier.showWatch(app, i, t, x, u) })),
                 CreateReminderTool(d, app.scheduler), ListTasksTool(d), CompleteTaskTool(d, app.scheduler),
@@ -281,22 +299,73 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     fun clearWatchReport() { _watchReport.value = null }
 
     // ---- Ledger ----
-    /** Shows the ledger of the month that is `offset` months from now (0 = this month, -1 = last month). */
+    /** Shows the statement of the open book for the month that is `offset` months from now (0 = this month, -1 = last month). */
     fun selectFinanceMonth(offset: Int) {
         val d = db ?: return
         _financeOffset.value = offset
         txnJob?.cancel()
         val (from, to) = Finance.monthRange(offset)
-        txnJob = viewModelScope.launch { d.txns().between(from, to).collect { _txns.value = it } }
+        val bookId = _activeBook.value
+        txnJob = viewModelScope.launch {
+            combine(d.txns().allFlow(bookId), d.books().all()) { all, books -> Pair(all, books.firstOrNull { it.id == bookId } ?: books.firstOrNull()) }
+                .collect { (all, book) -> _statement.value = book?.let { Ledger.statement(it, all, from, to) } }
+        }
+    }
+
+    fun selectBook(id: Long) {
+        _activeBook.value = id
+        app.settings.setFinanceBook(id)
+        selectFinanceMonth(_financeOffset.value)
+    }
+
+    /** Returns an error message for the screen, or null when the book was created (and is now open). */
+    suspend fun createBook(name: String, kind: String, openingText: String): String? {
+        val d = db ?: return "ডেটাবেস চালু নেই।"
+        if (name.isBlank()) return "খাতার একটা নাম দিন।"
+        if (_books.value.any { it.name.equals(name.trim(), ignoreCase = true) }) return "এই নামে খাতা আগেই আছে।"
+        val opening = if (openingText.isBlank() || openingText.trim() == "0") 0L else Money.parse(openingText) ?: return "প্রারম্ভিক নগদের অঙ্ক ঠিক নয়।"
+        val id = d.books().insert(Book(name = name.trim().take(60), kind = if (kind == "shop") "shop" else "personal", openingMinor = opening, createdAt = System.currentTimeMillis()))
+        selectBook(id)
+        return null
+    }
+
+    suspend fun setOpening(id: Long, text: String): String? {
+        val d = db ?: return "ডেটাবেস চালু নেই।"
+        val book = d.books().byId(id) ?: return "খাতা পাওয়া যায়নি।"
+        val minor = if (text.isBlank() || text.trim() == "0") 0L else Money.parse(text) ?: return "অঙ্ক ঠিক নয়।"
+        d.books().update(book.copy(openingMinor = minor))
+        return null
     }
 
     /** Returns an error message for the screen, or null when the entry was saved. */
-    suspend fun addTxn(kind: String, amountText: String, category: String, note: String): String? {
+    suspend fun addTxn(kind: String, amountText: String, category: String, party: String, note: String): String? {
         val d = db ?: return "ডেটাবেস চালু নেই।"
+        val k = Kinds.normalize(kind) ?: return "ধরন বাছুন।"
         val minor = Money.parse(amountText) ?: return "সঠিক টাকার অঙ্ক লিখুন (যেমন ৫৫০ বা 1250.50)।"
-        d.txns().insert(Txn(ts = System.currentTimeMillis(), kind = Finance.cleanKind(kind), amountMinor = minor, category = category.trim().ifEmpty { "অন্যান্য" }.take(40), note = note.trim().take(120)))
+        if (Kinds.needsParty(k) && party.isBlank()) return "কার সাথে লেনদেন তার নাম লিখুন।"
+        d.txns().insert(Txn(ts = System.currentTimeMillis(), kind = k, amountMinor = minor, category = category.trim().ifEmpty { if (k == Kinds.EXPENSE) "অন্যান্য" else Kinds.label(k) }.take(40), note = note.trim().take(120), bookId = _activeBook.value, party = party.trim().take(60)))
         return null
     }
+
+    /** Builds the professional PDF and/or Excel report of the month on screen; the files appear in the Documents tab. */
+    fun generateReport(formats: Set<String>) {
+        val st = _statement.value ?: return
+        val book = _books.value.firstOrNull { it.id == _activeBook.value } ?: return
+        val offset = _financeOffset.value
+        val to = Finance.monthRange(offset).second
+        viewModelScope.launch {
+            _reportMessage.value = "রিপোর্ট বানানো হচ্ছে…"
+            try {
+                val files = FinanceReports.generate(app, app.documents, book, st, Finance.monthLabel(offset), "", formats, to)
+                refreshDocuments()
+                _reportMessage.value = "✅ তৈরি হয়েছে: " + files.joinToString(", ") + " (ডকুমেন্ট ট্যাবে আছে)"
+            } catch (e: Exception) {
+                _reportMessage.value = "রিপোর্ট বানানো যায়নি: " + e.javaClass.simpleName
+            }
+        }
+    }
+
+    fun clearReportMessage() { _reportMessage.value = null }
 
     fun deleteTxn(id: Long) { val d = db ?: return; viewModelScope.launch { d.txns().delete(id) } }
 

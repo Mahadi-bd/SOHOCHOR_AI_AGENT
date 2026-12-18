@@ -30,6 +30,11 @@ data class Summary(val income: Long, val expense: Long, val byCategory: List<Pai
 object Finance {
     val expenseCategories = listOf("খাবার", "বাজার", "যাতায়াত", "বিল", "বাসা ভাড়া", "স্বাস্থ্য", "শিক্ষা", "বিনোদন", "কেনাকাটা", "অন্যান্য")
     val incomeCategories = listOf("বেতন", "ব্যবসা", "উপহার", "অন্যান্য")
+    val shopExpenseCategories = listOf("মাল কেনা", "দোকান ভাড়া", "কর্মচারী বেতন", "বিদ্যুৎ বিল", "পরিবহন", "মেরামত", "বিজ্ঞাপন", "অন্যান্য")
+    val shopIncomeCategories = listOf("বিক্রয়", "সেবা আয়", "অন্যান্য আয়")
+
+    fun expenseCategoriesFor(bookKind: String) = if (bookKind == "shop") shopExpenseCategories else expenseCategories
+    fun incomeCategoriesFor(bookKind: String) = if (bookKind == "shop") shopIncomeCategories else incomeCategories
     private val months = listOf("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")
 
     private fun monthStart(offset: Int, now: Long): Calendar = Calendar.getInstance(java.util.Locale.ROOT).apply {

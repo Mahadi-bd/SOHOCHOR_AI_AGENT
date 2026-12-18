@@ -31,7 +31,7 @@ private fun t(s: String) = Translator.tr(s)
 
 private fun money(minor: Long): String = t((if (minor < 0) "-" else "") + Money.format(kotlin.math.abs(minor)))
 
-private fun plain(minor: Long): String = t(Money.format(kotlin.math.abs(minor)).removePrefix("৳").let { (if (minor < 0) "-৳" else "৳") + it }.removePrefix("৳"))
+private fun plain(minor: Long): String = (if (minor < 0) "-" else "") + t("৳" + Money.format(kotlin.math.abs(minor)).removePrefix("৳")).removePrefix("৳")
 
 /** Builds the professional accounts report (PDF and Excel) from the real entries of a book. */
 object FinanceReports {

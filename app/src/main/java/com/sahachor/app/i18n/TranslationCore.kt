@@ -48,7 +48,7 @@ class TranslationCore(keys: List<String>) {
 
         /** Texts that are never shown to the user in a screen (AI prompts, digit tables), so they are not translated. */
         fun isInternal(key: String): Boolean =
-            key == DIGITS || key == "৳" || key == "টাকা" || key.startsWith("ব্যবহারকারীর লক্ষ্য") || key.startsWith("তুমি ") || key.contains("টেক্সট:")
+            key == DIGITS || key == "৳" || key == "টাকা" || key.startsWith("ব্যবহারকারীর লক্ষ্য") || key.startsWith("তুমি ") || key.contains("টেক্সট:") || key.startsWith("kind is one of") || key == "{#} হিসাব {#}"
 
         /** In Bengali screens, digits in Bengali sentences are shown as Bengali digits. */
         fun bengaliDigits(s: String): String {
