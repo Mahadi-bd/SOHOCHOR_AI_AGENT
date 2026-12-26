@@ -1,6 +1,8 @@
 package com.sahachor.app.ui
 
 import android.Manifest
+import androidx.activity.result.PickVisualMediaRequest
+import com.sahachor.app.hero.CharacterStore
 import com.sahachor.app.agent.Persona
 import com.sahachor.app.i18n.Languages
 import com.sahachor.app.i18n.Translator
@@ -238,6 +240,12 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
     val length by s.agentLength.collectAsState()
     val custom by s.customInstructions.collectAsState()
     val lang by s.language.collectAsState()
+    val heroMode by s.heroMode.collectAsState()
+    val heroAuto by s.heroAutoRotate.collectAsState()
+    val faceV by s.faceVersion.collectAsState()
+    val charMsg by vm.characterMessage.collectAsState()
+    val hasPhoto = remember(faceV) { CharacterStore.has(ctx) }
+    val facePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.setCharacterPhoto(uri) }
     val ticker by s.tickerEnabled.collectAsState()
     val popup by s.popupEnabled.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
@@ -264,6 +272,15 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
             Translator.status.value?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (lang != "bn" && lang != "en") OutlinedButton(onClick = { Translator.retry() }) { Text("Translate again") }
             Text("Bengali and English are built in. Other languages are translated once with your AI key and saved on this phone. Chose the wrong language by mistake? Open Settings → Language and pick English.", style = MaterialTheme.typography.bodySmall)
+        }
+
+        SettingsGroup("🎭", "হোম ক্যারেক্টার", "মোড: ${when (heroMode) { "off" -> "বন্ধ"; "light" -> "হালকা হলোগ্রাম"; else -> "লাইভ 3D হলোগ্রাম" }} · ছবি: ${if (hasPhoto) "আপনার" else "মূল"}", openGroup == "hero", { toggle("hero") }) {
+            ChoiceDropdown("হোমের উপরের অংশ", listOf("3d" to "লাইভ 3D হলোগ্রাম", "light" to "হালকা হলোগ্রাম", "off" to "বন্ধ"), heroMode) { s.setHeroMode(it) }
+            SwitchRow("নিজে নিজে ঘুরবে", "ছোঁয়া না দিলে ক্যারেক্টার ধীরে ঘুরবে। আঙুলে ঘুরিয়ে আর দুই আঙুলে জুম করা যায়।", heroAuto) { s.setHeroAutoRotate(it) }
+            OutlinedButton(onClick = { facePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("📷 আমার ছবি বাছুন") }
+            if (hasPhoto) OutlinedButton(onClick = { vm.resetCharacter() }) { Text("মূল চেহারা ফিরিয়ে আনুন") }
+            charMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text("ছবি শুধু এই ফোনে থাকে, কোথাও যায় না। মুখ সোজা সামনে থাকা ভালো আলোর সেলফি দিলে সবচেয়ে ভালো দেখায়। কম র‍্যামের ফোনে নিজে থেকেই হালকা হলোগ্রাম চলে।", style = MaterialTheme.typography.bodySmall)
         }
 
         SettingsGroup("💼", "ভূমিকা ও ভাষাভঙ্গি", (Persona.roles.firstOrNull { it.id == role }?.label ?: "") + " · " + (Persona.tones.firstOrNull { it.id == tone }?.label ?: ""), openGroup == "persona", { toggle("persona") }) {
@@ -299,7 +316,7 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
             SwitchRow("উত্তর পড়ে শোনান", "এজেন্টের উত্তর ফোনের ভয়েসে পড়বে (বাংলা ভয়েস ইনস্টল থাকলে বাংলায়)", speak) { s.setSpeakReplies(it) }
         }
 
-        SettingsGroup("🔔", "নোটিফিকেশন ও আপডেট", (if (notifOn) "নোটিফিকেশন চালু" else "নোটিফিকেশন বন্ধ") + " · টিকার ${if (ticker) "চালু" else "বন্ধ"}", openGroup == "notif", { toggle("notif") }) {
+        SettingsGroup("🔔", "নোটিফিকেশন ও আপডেট", (if (notifOn) "নোটিফিকেশন চালু" else "নোটিফিকেশন বন্ধ") + " · " + "টিকার ${if (ticker) "চালু" else "বন্ধ"}", openGroup == "notif", { toggle("notif") }) {
             Text(if (notifOn) "✅ ফোনের নোটিফিকেশন চালু আছে।" else "⚠ ফোনের নোটিফিকেশন বন্ধ: নতুন আপডেট ও রিমাইন্ডার ফোনে দেখানো যাবে না।", style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!notifOn) Button(onClick = { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) else runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Text("অনুমতি দিন") }

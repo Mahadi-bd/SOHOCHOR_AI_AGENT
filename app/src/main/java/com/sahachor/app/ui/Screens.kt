@@ -14,6 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import android.Manifest
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.size
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,10 +100,17 @@ fun OnboardingScreen(vm: MainViewModel, onDone: () -> Unit) {
 }
 
 @Composable
-fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
+fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenHome: (Int) -> Unit = {}) {
     val state by vm.chat.collectAsState()
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val heroMode by vm.settings.heroMode.collectAsState()
+    var heroPref by rememberSaveable { mutableIntStateOf(1) } // 1 open, 2 closed: open at the start, closes while typing or waiting
+    LaunchedEffect(state.sending) { if (state.sending) heroPref = 2 }
+    LaunchedEffect(state.messages.isEmpty()) { if (state.messages.isEmpty()) heroPref = 1 }
+    val heroOpen = heroPref == 1 && heroMode != "off"
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val suggestions = listOf("📋 আজকের কাজ কী কী বাকি?", "💰 এই মাসের হিসাবের সারাংশ দাও", "📰 নজরদারির সাইটে নতুন কী এলো?", "✉️ একটা ছুটির আবেদন লিখে দাও", "⏰ কাল সকাল ৯টায় রিমাইন্ডার দাও")
     val voiceCtx = LocalContext.current
     val voice = remember { VoiceInput(voiceCtx) }
     DisposableEffect(Unit) { onDispose { voice.cancel() } }
@@ -146,16 +158,17 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
     LaunchedEffect(state.messages.size, state.sending) { if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
+        HomeHero(vm, heroOpen, onToggle = { heroPref = if (heroOpen) 2 else 1 }, onOpenHome = onOpenHome)
         Surface(color = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                AiAvatar(active = state.sending, size = 56.dp)
-                Spacer(Modifier.width(8.dp))
+                if (!heroOpen) { AiAvatar(active = state.sending, size = 56.dp); Spacer(Modifier.width(8.dp)) }
                 Column(Modifier.weight(1f)) {
                     Text(activeConv?.title ?: "চ্যাট", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     val pn = projects.firstOrNull { it.id == activeConv?.projectId }?.name
                     Text((if (state.hasProvider) "AI সংযুক্ত (${state.keys}টি কী)" else "AI যুক্ত নেই") + (pn?.let { " · 📁 $it" } ?: "") + " · /help", style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
                 if (speakOn && speaking) TextButton(onClick = { vm.stopSpeaking() }) { Text("🔇 থামান") }
+                if (!heroOpen && heroMode != "off") TextButton(onClick = { heroPref = 1 }) { Text("▾") }
                 TextButton(onClick = { showHistory = true }) { Text("🗂") }
                 TextButton(onClick = { vm.newChat() }) { Text("＋") }
                 if (!state.hasProvider) TextButton(onClick = onAddKey) { Text("কী যোগ করুন") }
@@ -163,11 +176,26 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
         }
         if (!state.dbReady) Text("সতর্কতা: এনক্রিপ্টেড ডেটাবেস খোলা যায়নি; চ্যাট, কাজ ও স্মৃতি সংরক্ষণ হবে না।", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.messages.isEmpty()) item {
+                Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("আজ কী করতে পারি?", style = MaterialTheme.typography.titleMedium)
+                    suggestions.forEach { sg -> AssistChip(onClick = { vm.send(sg) }, label = { Text(sg) }, modifier = Modifier.fillMaxWidth()) }
+                }
+            }
             items(state.messages) { m ->
                 val mine = m.role == "user"
                 Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                    Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                     Surface(shape = MaterialTheme.shapes.large, color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (mine) 0.7f else 0.35f))) {
                         SelectionContainer { if (mine) RawText(AttachmentFormat.display(m.content) { com.sahachor.app.i18n.Translator.tr(it) }, Modifier.padding(12.dp).widthIn(max = 320.dp)) else MarkdownText(m.content, Modifier.padding(12.dp).widthIn(max = 320.dp)) }
+                    }
+                    if (!mine) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        MsgAction("📋 কপি") { clipboard.setText(androidx.compose.ui.text.AnnotatedString(m.content)) }
+                        MsgAction("↗ শেয়ার") {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.content)
+                            runCatching { voiceCtx.startActivity(Intent.createChooser(send, null)) }
+                        }
+                    }
                     }
                 }
             }
@@ -192,14 +220,21 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit) {
         if (state.attachments.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             state.attachments.forEachIndexed { i, n -> FilterChip(selected = true, onClick = { vm.removeAttachment(i) }, label = { Text("📎 ${n.take(24)} ✕") }) }
         }
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { attachPicker.launch("*/*") }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("📎") }
-            Spacer(Modifier.width(6.dp))
-            OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("লিখুন, 🎤 বলুন বা 📎 ফাইল দিন…") }, maxLines = 4)
-            Spacer(Modifier.width(6.dp))
-            OutlinedButton(onClick = { onMicClick() }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(if (listening) "⏹" else "🎤") }
-            Spacer(Modifier.width(6.dp))
-            Button(enabled = (input.isNotBlank() || state.attachments.isNotEmpty()) && !state.sending && state.pending == null, onClick = { vm.send(input); input = "" }) { Text(if (state.sending) "…" else "পাঠান") }
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = input, onValueChange = { input = it },
+                modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) heroPref = 2 },
+                shape = RoundedCornerShape(26.dp), maxLines = 5,
+                placeholder = { Text("লিখুন, 🎤 বলুন বা 📎 ফাইল দিন…") },
+                leadingIcon = { TextButton(onClick = { attachPicker.launch("*/*") }) { Text("📎") } },
+                trailingIcon = { TextButton(onClick = { onMicClick() }) { Text(if (listening) "⏹" else "🎤") } },
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                enabled = (input.isNotBlank() || state.attachments.isNotEmpty()) && !state.sending && state.pending == null,
+                onClick = { vm.send(input); input = "" },
+                shape = CircleShape, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(52.dp),
+            ) { Text(if (state.sending) "…" else "➤", style = MaterialTheme.typography.titleLarge) }
         }
     }
     if (showHistory) ChatHistoryDialog(vm) { showHistory = false }
@@ -348,4 +383,10 @@ fun DocumentsScreen(vm: MainViewModel) {
             }
         }
     }
+}
+
+
+@Composable
+private fun MsgAction(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text(label, style = MaterialTheme.typography.labelSmall) }
 }

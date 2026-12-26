@@ -26,8 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.sahachor.app.R
 
 /**
- * The AI's face: a glowing neon orb with the LIFE EASY bird in front. With bird.glb in assets the bird is a real 3D model
- * that flies while the agent works and stands still when idle; without it the flat logo is shown (bobbing while working).
+ * The AI's small face: a glowing orb with the LIFE EASY bird in front (the bird bobs while the agent works).
  */
 @Composable
 fun AiAvatar(active: Boolean, modifier: Modifier = Modifier, size: Dp = 64.dp, allow3d: Boolean = true) {
@@ -44,6 +43,6 @@ fun AiAvatar(active: Boolean, modifier: Modifier = Modifier, size: Dp = 64.dp, a
         val flat: @Composable () -> Unit = {
             Image(painterResource(R.drawable.life_easy_logo), contentDescription = null, modifier = Modifier.size(size * 0.62f).offset(y = if (active) bob.dp else 0.dp))
         }
-        if (allow3d) GlbModel("models/bird.glb", active, Modifier.size(size * 0.9f), flat) else flat()
+        flat()
     }
 }

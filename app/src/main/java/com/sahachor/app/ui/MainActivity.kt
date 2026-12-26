@@ -94,7 +94,7 @@ class MainActivity : FragmentActivity() {
                             Box(Modifier.weight(1f)) {
                                 if (onboarding) OnboardingScreen(vm) { onboarding = false }
                                 else when (tab) {
-                                    0 -> ChatScreen(vm) { vm.resetSetup(); onboarding = true }
+                                    0 -> ChatScreen(vm, onAddKey = { vm.resetSetup(); onboarding = true }, onOpenHome = { homeSection = it; tab = 1 })
                                     1 -> HomeHub(vm, homeSection) { homeSection = it }
                                     2 -> DocumentsScreen(vm)
                                     3 -> VaultScreen(vm)

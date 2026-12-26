@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import com.sahachor.app.billing.BillingManager
+import com.sahachor.app.hero.CharacterStore
+import com.sahachor.app.hero.FaceCrop
 import com.sahachor.app.chat.AttachResult
 import com.sahachor.app.chat.Attached
 import com.sahachor.app.chat.AttachmentFormat
@@ -109,6 +111,10 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     val activeBook: StateFlow<Long> = _activeBook
     private val _statement = MutableStateFlow<Statement?>(null)
     val statement: StateFlow<Statement?> = _statement
+    private val _cashNow = MutableStateFlow<Long?>(null)
+    val cashNow: StateFlow<Long?> = _cashNow
+    private val _characterMessage = MutableStateFlow<String?>(null)
+    val characterMessage: StateFlow<String?> = _characterMessage
     private val _reportMessage = MutableStateFlow<String?>(null)
     val reportMessage: StateFlow<String?> = _reportMessage
     private val _financeOffset = MutableStateFlow(0)
@@ -308,7 +314,10 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
         val bookId = _activeBook.value
         txnJob = viewModelScope.launch {
             combine(d.txns().allFlow(bookId), d.books().all()) { all, books -> Pair(all, books.firstOrNull { it.id == bookId } ?: books.firstOrNull()) }
-                .collect { (all, book) -> _statement.value = book?.let { Ledger.statement(it, all, from, to) } }
+                .collect { (all, book) ->
+                    _statement.value = book?.let { Ledger.statement(it, all, from, to) }
+                    _cashNow.value = book?.let { b -> b.openingMinor + all.sumOf { t -> Ledger.cashDelta(t) } }
+                }
         }
     }
 
@@ -366,6 +375,25 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
     }
 
     fun clearReportMessage() { _reportMessage.value = null }
+
+    // ---- The character on the home screen ----
+    /** Uses the person's own photo for the hologram character's face (the phone finds the face; nothing leaves the phone). */
+    fun setCharacterPhoto(uri: Uri) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { try { FaceCrop.fromUri(app, uri)?.also { CharacterStore.save(app, it.first) } } catch (e: Exception) { null } }
+            if (r == null) { _characterMessage.value = "ছবিটা খোলা যায়নি। অন্য একটা ছবি বাছুন।"; return@launch }
+            app.settings.bumpFace()
+            _characterMessage.value = if (r.second) "✅ আপনার ছবি ক্যারেক্টারের মুখে বসানো হয়েছে।" else "ছবিতে মুখ খুঁজে পাইনি, তাই মাঝখান থেকে নেওয়া হয়েছে। মুখ সোজা সামনে থাকা সেলফি দিলে সবচেয়ে ভালো হয়।"
+        }
+    }
+
+    fun resetCharacter() {
+        CharacterStore.clear(app)
+        app.settings.bumpFace()
+        _characterMessage.value = "মূল চেহারা ফিরে এসেছে।"
+    }
+
+    fun clearCharacterMessage() { _characterMessage.value = null }
 
     fun deleteTxn(id: Long) { val d = db ?: return; viewModelScope.launch { d.txns().delete(id) } }
 

@@ -22,6 +22,9 @@ class AppSettings(ctx: Context) {
     val language = MutableStateFlow(prefs.getString("app_language", "bn") ?: "bn")
     val tickerEnabled = MutableStateFlow(prefs.getBoolean("ticker_enabled", true))   // moving news strip at the top of the app
     val popupEnabled = MutableStateFlow(prefs.getBoolean("popup_enabled", false))   // pop-up window for new finds
+    val heroMode = MutableStateFlow(prefs.getString("hero_mode", "3d") ?: "3d")            // 3d | light | off
+    val heroAutoRotate = MutableStateFlow(prefs.getBoolean("hero_auto_rotate", true))
+    val faceVersion = MutableStateFlow(prefs.getInt("face_version", 0))                    // changes when the character photo changes
     val financeBook = MutableStateFlow(prefs.getLong("finance_book", 1L))
     val watchSeenAt = MutableStateFlow(prefs.getLong("watch_seen_at", 0L))
     val voiceAutoSend = MutableStateFlow(prefs.getBoolean("voice_auto_send", true))   // send the sentence as soon as speaking ends
@@ -38,6 +41,9 @@ class AppSettings(ctx: Context) {
     fun setLanguage(v: String) { prefs.edit().putString("app_language", v).apply(); language.value = v }
     fun setTickerEnabled(v: Boolean) { prefs.edit().putBoolean("ticker_enabled", v).apply(); tickerEnabled.value = v }
     fun setPopupEnabled(v: Boolean) { prefs.edit().putBoolean("popup_enabled", v).apply(); popupEnabled.value = v }
+    fun setHeroMode(v: String) { prefs.edit().putString("hero_mode", v).apply(); heroMode.value = v }
+    fun setHeroAutoRotate(v: Boolean) { prefs.edit().putBoolean("hero_auto_rotate", v).apply(); heroAutoRotate.value = v }
+    fun bumpFace() { val n = faceVersion.value + 1; prefs.edit().putInt("face_version", n).apply(); faceVersion.value = n }
     fun setFinanceBook(v: Long) { prefs.edit().putLong("finance_book", v).apply(); financeBook.value = v }
     fun setWatchSeenAt(v: Long) { prefs.edit().putLong("watch_seen_at", v).apply(); watchSeenAt.value = v }
     fun setVoiceAutoSend(v: Boolean) { prefs.edit().putBoolean("voice_auto_send", v).apply(); voiceAutoSend.value = v }
