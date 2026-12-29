@@ -85,6 +85,8 @@ object BengaliLang {
                 is Block.Para -> append(b.text).append('\n')
                 is Block.Bullets -> b.items.forEach { append(it).append('\n') }
                 is Block.Table -> b.rows.forEach { r -> r.forEach { append(it).append(' ') }; append('\n') }
+                is Block.Stats -> b.items.forEach { append(it.label).append(' ').append(it.value).append(' ').append(it.note).append('\n') }
+                is Block.Bars -> b.items.forEach { append(it.label).append(' ').append(it.display).append('\n') }
             }
         }
     }
@@ -99,6 +101,8 @@ object BengaliLang {
                 is Block.Para -> Block.Para(p(b.text), b.align, b.style)
                 is Block.Bullets -> Block.Bullets(b.items.map { p(it) })
                 is Block.Table -> Block.Table(b.rows.map { r -> r.map { p(it) } })
+                is Block.Stats -> Block.Stats(b.items.map { Stat(p(it.label), it.value, p(it.note)) })
+                is Block.Bars -> Block.Bars(b.items.map { BarItem(p(it.label), it.value, it.display) })
             }
         }
         return Pair(spec.copy(title = p(spec.title), blocks = blocks), Report(st.spelling, st.converted, sadhu, cholit))

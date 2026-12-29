@@ -40,7 +40,17 @@ class AgentEngine(
     /** Standing instructions of the current project (set by the app before each run); empty outside projects. */
     @Volatile var extraContext: String? = null
 
-    suspend fun run(history: List<ChatMsg>): AgentStep = loop(normalize(history))
+    suspend fun run(history: List<ChatMsg>): AgentStep {
+        val msgs = normalize(history).toMutableList()
+        val last = msgs.lastOrNull()
+        if (last != null && last.role == "user") {
+            val data = IntentHints.plan(last.content).mapNotNull { (name, args) ->
+                byName[name]?.takeIf { it.risk == Risk.LOW }?.let { t -> "[$name] " + exec(t, args).text }
+            }
+            if (data.isNotEmpty()) msgs[msgs.lastIndex] = last.copy(content = last.content + "\n\n[App data already fetched for this request. Answer from it, never invent numbers, and no tool call is needed for it]\n" + data.joinToString("\n"))
+        }
+        return loop(msgs)
+    }
 
     suspend fun resume(p: PendingAction, approved: Boolean): AgentStep {
         val msgs = p.transcript.toMutableList()

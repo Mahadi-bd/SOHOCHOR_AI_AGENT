@@ -10,9 +10,26 @@ sealed class Block {
     data class Bullets(val items: List<String>) : Block()
     /** First row is the header. */
     data class Table(val rows: List<List<String>>) : Block()
+    /** Summary cards in a row (for example total income, total expense, balance). */
+    data class Stats(val items: List<Stat>) : Block()
+    /** Horizontal bars compared with each other (for example expense by category). */
+    data class Bars(val items: List<BarItem>) : Block()
 }
 
-data class DocSpec(val title: String, val blocks: List<Block>, val theme: String = "blue", val branded: Boolean = true)
+/** Word and OpenDocument have no cards or bars: they become clean tables (cards: labels over values; bars: label, block-character bar, value). */
+internal fun Block.flatten(): Block = when (this) {
+    is Block.Stats -> Block.Table(listOf(items.map { it.label }, items.map { it.value }) + (if (items.any { it.note.isNotBlank() }) listOf(items.map { it.note }) else emptyList()))
+    is Block.Bars -> {
+        val top = items.maxOf { it.value }.coerceAtLeast(1.0)
+        Block.Table(listOf(listOf("বিষয়", "তুলনা", "পরিমাণ")) + items.map { listOf(it.label, "█".repeat((it.value / top * 24).toInt().coerceAtLeast(1)), it.display) })
+    }
+    else -> this
+}
+
+data class Stat(val label: String, val value: String, val note: String = "")
+data class BarItem(val label: String, val value: Double, val display: String)
+
+data class DocSpec(val title: String, val blocks: List<Block>, val theme: String = "blue", val branded: Boolean = true, val subtitle: String = "", val tag: String = "")
 data class Sheet(val name: String, val rows: List<List<String>>)
 data class SheetSpec(val title: String, val sheets: List<Sheet>, val theme: String = "blue")
 data class Slide(val title: String, val bullets: List<String>)
@@ -61,8 +78,34 @@ object SpecParser {
                 if (items.isNotEmpty()) blocks += Block.Bullets(items)
             }
             table(s.optJSONArray("table"))?.let { blocks += Block.Table(it) }
+            stats(s.optJSONArray("stats"))?.let { blocks += it }
+            bars(s.optJSONArray("bars"))?.let { blocks += it }
         }
-        return if (blocks.isEmpty()) null else DocSpec(title.take(150), blocks, Palette.normalize(args.optString("theme")))
+        return if (blocks.isEmpty()) null else DocSpec(title.take(150), blocks, Palette.normalize(args.optString("theme")), subtitle = args.optString("subtitle").trim().take(160), tag = args.optString("tag").trim().take(60))
+    }
+
+    private fun stats(arr: org.json.JSONArray?): Block.Stats? {
+        if (arr == null) return null
+        val items = (0 until minOf(arr.length(), 8)).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val label = o.optString("label").trim().take(40)
+            val value = o.opt("value")?.toString()?.trim().orEmpty().take(24)
+            if (label.isEmpty() || value.isEmpty()) null else Stat(label, value, o.optString("note").trim().take(50))
+        }
+        return if (items.isEmpty()) null else Block.Stats(items)
+    }
+
+    /** Bars: [{label, value (a number), display (optional text shown at the end, default the value)}]. */
+    private fun bars(arr: org.json.JSONArray?): Block.Bars? {
+        if (arr == null) return null
+        val items = (0 until minOf(arr.length(), 12)).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val label = o.optString("label").trim().take(40)
+            val raw = o.opt("value")?.toString()?.trim().orEmpty()
+            val num = raw.replace(",", "").toDoubleOrNull() ?: return@mapNotNull null
+            if (label.isEmpty() || num < 0) null else BarItem(label, num, o.optString("display").trim().ifEmpty { raw }.take(24))
+        }
+        return if (items.isEmpty()) null else Block.Bars(items)
     }
 
     private fun table(arr: org.json.JSONArray?): List<List<String>>? {

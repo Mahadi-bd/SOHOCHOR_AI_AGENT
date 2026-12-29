@@ -135,11 +135,12 @@ object DocxWriter {
         val body = StringBuilder()
         if (spec.branded) body.append(brandParagraph(pal, logo))
         body.append(para(spec.title, "Title"))
-        for (b in spec.blocks) when (b) {
+        for (b in spec.blocks.map { it.flatten() }) when (b) {
             is Block.Heading -> body.append(para(b.text, "Heading1", DocLayout.resolvedAlign(b.align, "normal")))
             is Block.Para -> body.append(styledPara(b, pal))
             is Block.Bullets -> b.items.forEach { body.append(bullet(it, pal)) }
             is Block.Table -> body.append(table(b.rows, pal))
+            is Block.Stats, is Block.Bars -> {} // turned into tables by flatten() before this loop
         }
         return XML + "<w:document xmlns:w=\"$W\" xmlns:wp=\"$WP\" xmlns:r=\"$OD\"><w:body>$body<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1440\" w:bottom=\"1134\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
     }

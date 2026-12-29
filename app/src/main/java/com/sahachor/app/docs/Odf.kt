@@ -102,7 +102,7 @@ object OdtWriter {
         }
         body.append("""<text:p text:style-name="PTitle">${xmlEscape(spec.title)}</text:p>""")
         var tableNo = 0
-        for (b in spec.blocks) when (b) {
+        for (b in spec.blocks.map { it.flatten() }) when (b) {
             is Block.Heading -> body.append("""<text:h text:style-name="${headingStyle(b.align)}" text:outline-level="1">${xmlEscape(b.text)}</text:h>""")
             is Block.Para -> body.append("""<text:p text:style-name="${paraStyle(b.style, b.align)}">${xmlEscape(b.text)}</text:p>""")
             is Block.Bullets -> b.items.forEach { body.append("""<text:p text:style-name="PBullet"><text:span text:style-name="TDot">•</text:span>  ${xmlEscape(it)}</text:p>""") }
@@ -120,6 +120,7 @@ object OdtWriter {
                 }
                 body.append(t).append("</table:table>").append("""<text:p text:style-name="PBody"/>""")
             }
+            is Block.Stats, is Block.Bars -> {} // turned into tables by flatten() above
         }
         val extra = extraStyles.values.joinToString("")
         val content = ODF_XML + """<office:document-content $ODF_NS office:version="1.2"><office:automatic-styles>$styles$extra</office:automatic-styles><office:body><office:text>$body</office:text></office:body></office:document-content>"""
