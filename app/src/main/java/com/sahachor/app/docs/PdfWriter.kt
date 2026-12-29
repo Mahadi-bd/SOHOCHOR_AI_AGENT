@@ -250,7 +250,7 @@ object PdfWriter {
         val titleLayout = layoutOf(spec.title, 22f, true, Color.WHITE, titleW, 1.18f)
         val subLayout = if (spec.subtitle.isNotBlank()) layoutOf(spec.subtitle, 9.5f, false, Color.parseColor("#C7D5E5"), titleW, 1.25f) else null
         val topPad = if (hasTop) 66f else 30f
-        val bandH = maxOf(118f, topPad + titleLayout.height + (subLayout?.height ?: 0f) + 28f)
+        val bandH = maxOf(118f, topPad + titleLayout.height.toFloat() + (subLayout?.height?.toFloat() ?: 0f) + 28f)
         fill.color = dark
         cv.drawRect(0f, 0f, W.toFloat(), bandH, fill)
         fill.color = primary

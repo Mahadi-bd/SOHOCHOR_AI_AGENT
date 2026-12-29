@@ -57,7 +57,7 @@ class HologramHost(ctx: Context, face: Bitmap?) {
         val manipulator = Manipulator.Builder()
             .targetPosition(0f, 0.1f, 0f).orbitHomePosition(0f, 0.25f, 3.7f)
             .orbitSpeed(0.004f, 0.004f).zoomSpeed(0.03f).build(Manipulator.Mode.ORBIT)
-        val v = ModelViewer(view, Engine.create(), manipulator)
+        val v = ModelViewer(view, Engine.create(), manipulator = manipulator)
         v.view.blendMode = com.google.android.filament.View.BlendMode.TRANSLUCENT
         v.scene.skybox = null
         v.renderer.clearOptions = v.renderer.clearOptions.apply { clear = true }
