@@ -29,3 +29,25 @@ class PersonaTest {
         assertEquals(ReplyGuard.FALLBACK, ReplyGuard.clean("   "))
     }
 }
+
+class IntentHintsTest {
+    private fun names(t: String) = IntentHints.plan(t).map { it.first }
+
+    @Test fun questionsAboutTheAccountsFetchTheRightPeriod() {
+        assertEquals(listOf("finance_summary"), names("আমাকে এই মাসের হিসাবের সামারি বানিয়ে দাও"))
+        assertEquals("today", IntentHints.plan("আজ কত খরচ হয়েছে?").first().second.getString("period"))
+        assertEquals("last_month", IntentHints.plan("গত মাসের আয় ব্যয়ের সারাংশ দেখাও").first().second.getString("period"))
+        assertEquals("week", IntentHints.plan("এই সপ্তাহের খরচের হিসাব বলো").first().second.getString("period"))
+    }
+
+    @Test fun recordingAnEntryOrACommandFetchesNothing() {
+        assertTrue(names("আজ রিকশায় ৮০ টাকা খরচ হয়েছে").isEmpty())
+        assertTrue(names("/hisab এই মাস").isEmpty())
+        assertTrue(names("কেমন আছো?").isEmpty())
+    }
+
+    @Test fun tasksAndSitesAreRecognised() {
+        assertEquals(listOf("list_tasks"), names("আজকের কাজ কী কী বাকি?"))
+        assertEquals(listOf("watch_list"), names("নজরদারির সাইটে নতুন কী এলো?"))
+    }
+}
