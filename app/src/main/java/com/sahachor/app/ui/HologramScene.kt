@@ -57,14 +57,17 @@ class HologramHost(ctx: Context, face: Bitmap?) {
         val manipulator = Manipulator.Builder()
             .targetPosition(0f, 0.1f, 0f).orbitHomePosition(0f, 0.25f, 3.7f)
             .orbitSpeed(0.004f, 0.004f).zoomSpeed(0.03f).build(Manipulator.Mode.ORBIT)
-        val v = ModelViewer(view, Engine.create(), manipulator)
+        val v = ModelViewer(view, Engine.create(), manipulator = manipulator)
         v.view.blendMode = com.google.android.filament.View.BlendMode.TRANSLUCENT
         v.scene.skybox = null
         v.renderer.clearOptions = v.renderer.clearOptions.apply { clear = true }
         ibl = IndirectLight.Builder().irradiance(1, floatArrayOf(0.8f, 0.9f, 1.0f)).intensity(32_000f).build(v.engine)
         v.scene.indirectLight = ibl
         val bytes = ctx.assets.open("models/hologram.glb").use { it.readBytes() }
-        v.loadModelGlb(ByteBuffer.wrap(bytes))
+        val buffer = ByteBuffer.allocateDirect(bytes.size) // the native loader wants a direct buffer
+        buffer.put(bytes)
+        buffer.rewind()
+        v.loadModelGlb(buffer)
         view.setOnTouchListener { vw, e ->
             lastTouchNs = System.nanoTime()
             if (e.actionMasked == MotionEvent.ACTION_DOWN) vw.parent?.requestDisallowInterceptTouchEvent(true)
@@ -85,10 +88,24 @@ class HologramHost(ctx: Context, face: Bitmap?) {
             .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.SRGB8_A8).build(v.engine)
         TextureHelper.setBitmap(v.engine, tex, 0, map)
         val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
-        val mi = v.asset?.materialInstances?.firstOrNull { it.name == "Face" } ?: return
+        val mi = faceMaterial(v) ?: return
         mi.setParameter("baseColorMap", tex, sampler)
         mi.setParameter("emissiveMap", tex, sampler)
         faceTexture = tex
+    }
+
+    /** The material instance called "Face" (the head sphere), found through the renderables of the loaded model. */
+    private fun faceMaterial(v: ModelViewer): com.google.android.filament.MaterialInstance? {
+        val rm = v.engine.renderableManager
+        for (e in v.asset?.entities ?: return null) {
+            val ri = rm.getInstance(e)
+            if (ri == 0) continue
+            for (p in 0 until rm.getPrimitiveCount(ri)) {
+                val mi = rm.getMaterialInstanceAt(ri, p)
+                if (mi.name == "Face") return mi
+            }
+        }
+        return null
     }
 
     private val frame = object : Choreographer.FrameCallback {
