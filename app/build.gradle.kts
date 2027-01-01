@@ -55,9 +55,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("org.jsoup:jsoup:1.18.1") // reads web pages and finds links
-    implementation("com.google.android.filament:filament-android:1.56.0") // 3D .glb models (the bird, the Earth)
-    implementation("com.google.android.filament:gltfio-android:1.56.0")
-    implementation("com.google.android.filament:filament-utils-android:1.56.0")
+    implementation("androidx.media3:media3-exoplayer:1.4.1") // plays the looping LIFE EASY hologram video on the home screen
     implementation("androidx.work:work-runtime-ktx:2.9.1") // background site checks
     implementation("com.android.billingclient:billing-ktx:7.1.1") // paid tier (Google Play Billing)
     implementation("com.google.android.gms:play-services-auth:21.2.0") // Google sign-in consent for Drive
