@@ -70,7 +70,7 @@ fun OnboardingScreen(vm: MainViewModel, onDone: () -> Unit) {
         Text("সহচর আপনার নিজের API কী দিয়ে কাজ করে। কীটি শুধু এই ফোনে এনক্রিপ্ট হয়ে থাকে। সবচেয়ে সহজ পথ: Google Gemini (ফ্রি)।")
         Text("১. প্রোভাইডার বেছে নিন", style = MaterialTheme.typography.titleSmall)
         ProviderType.values().forEach { p ->
-            FilterChip(selected = chosen == p, onClick = { chosen = p }, label = { Text("${p.label} · ${p.note}") })
+            PillTab(selected = chosen == p, onClick = { chosen = p }, label = "${p.label} · ${p.note}")
         }
         Text("২. কী তৈরি করুন", style = MaterialTheme.typography.titleSmall)
         Text("নিচের বোতামে ট্যাপ করুন, সাইটে লগইন করে \"Create API key\" চাপুন, তারপর কী-টি কপি করুন।")
@@ -219,7 +219,7 @@ fun ChatScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenHome: (Int) -> Uni
         if (listening) Text("🎤 শুনছি… বলুন ({#}) · শেষ হলে ⏹ চাপুন".replace("{#}", com.sahachor.app.i18n.Languages.nativeOfTag(voiceLang)), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
         voiceNote?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (state.attachments.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            state.attachments.forEachIndexed { i, n -> FilterChip(selected = true, onClick = { vm.removeAttachment(i) }, label = { Text("📎 ${n.take(24)} ✕") }) }
+            state.attachments.forEachIndexed { i, n -> PillTab(selected = true, onClick = { vm.removeAttachment(i) }, label = "📎 ${n.take(24)} ✕") }
         }
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(

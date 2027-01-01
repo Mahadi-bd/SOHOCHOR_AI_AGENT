@@ -40,10 +40,10 @@ fun HomeHub(vm: MainViewModel, section: Int, onSection: (Int) -> Unit) {
     val unseen by vm.unseenWatchItems.collectAsState()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = section == 0, onClick = { onSection(0) }, label = { Text("🏠 আপডেট" + if (unseen.isNotEmpty()) " (${unseen.size})" else "") })
-            FilterChip(selected = section == 1, onClick = { onSection(1) }, label = { Text("✅ কাজ") })
-            FilterChip(selected = section == 2, onClick = { onSection(2) }, label = { Text("👁 সাইট") })
-            FilterChip(selected = section == 3, onClick = { onSection(3) }, label = { Text("💰 হিসাব") })
+            PillTab(selected = section == 0, onClick = { onSection(0) }, label = "🏠 আপডেট" + if (unseen.isNotEmpty()) " (${unseen.size})" else "")
+            PillTab(selected = section == 1, onClick = { onSection(1) }, label = "✅ কাজ")
+            PillTab(selected = section == 2, onClick = { onSection(2) }, label = "👁 সাইট")
+            PillTab(selected = section == 3, onClick = { onSection(3) }, label = "💰 হিসাব")
         }
         Box(Modifier.weight(1f)) {
             when (section) {
@@ -143,12 +143,12 @@ fun WatchScreen(vm: MainViewModel) {
                         Text("কী ধরনের জিনিস?", style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("auto" to "অটো", "documents" to "ডকুমেন্ট/ফাইল", "headlines" to "খবর/শিরোনাম").forEach { (v, label) ->
-                                FilterChip(selected = mode == v, onClick = { mode = v }, label = { Text(label) })
+                                PillTab(selected = mode == v, onClick = { mode = v }, label = label)
                             }
                         }
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(30 to "৩০ মিনিট", 60 to "১ ঘণ্টা", 180 to "৩ ঘণ্টা", 360 to "৬ ঘণ্টা", 1440 to "১ দিন").forEach { (v, label) ->
-                                FilterChip(selected = interval == v, onClick = { interval = v }, label = { Text(label) })
+                                PillTab(selected = interval == v, onClick = { interval = v }, label = label)
                             }
                         }
                         Button(onClick = {

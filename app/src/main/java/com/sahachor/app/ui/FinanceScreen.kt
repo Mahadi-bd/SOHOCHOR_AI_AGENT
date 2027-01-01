@@ -167,7 +167,7 @@ fun FinanceScreen(vm: MainViewModel) {
             GlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Kinds.all.forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k; category = "" }, label = { Text(Kinds.label(k)) }) }
+                        Kinds.all.forEach { k -> PillTab(selected = kind == k, onClick = { kind = k; category = "" }, label = Kinds.label(k)) }
                     }
                     OutlinedTextField(value = amount, onValueChange = { amount = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("টাকা") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (Kinds.needsParty(kind)) OutlinedTextField(value = party, onValueChange = { party = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text("কার সাথে (নাম / দোকান)") })
@@ -229,8 +229,8 @@ fun FinanceScreen(vm: MainViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("খাতার নাম (যেমন: আমার দোকান)") })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = bk == "shop", onClick = { bk = "shop" }, label = { Text("দোকান / ব্যবসা") })
-                        FilterChip(selected = bk == "personal", onClick = { bk = "personal" }, label = { Text("ব্যক্তিগত") })
+                        PillTab(selected = bk == "shop", onClick = { bk = "shop" }, label = "দোকান / ব্যবসা")
+                        PillTab(selected = bk == "personal", onClick = { bk = "personal" }, label = "ব্যক্তিগত")
                     }
                     OutlinedTextField(value = opening, onValueChange = { opening = it }, singleLine = true, label = { Text("শুরুর নগদ টাকা (ঐচ্ছিক)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

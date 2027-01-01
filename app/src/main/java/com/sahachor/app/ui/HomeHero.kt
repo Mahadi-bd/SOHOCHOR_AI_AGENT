@@ -1,7 +1,5 @@
 package com.sahachor.app.ui
 
-import android.app.ActivityManager
-import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -61,43 +59,30 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The top of the home screen: the LIFE EASY hologram scene (live 3D, turn it with a finger, pinch to zoom) or, on weak phones and when
- * chosen in Settings, a light animated hologram portrait. The user's own face can replace the character's face (Settings).
- * Three chips show today's tasks, new updates and cash in hand and open them.
+ * The top of the home screen: the LIFE EASY hologram video plays in a loop (or, when chosen in Settings, a hologram portrait of the user's
+ * own photo). Three chips show today's tasks, new updates and cash in hand and open them.
  */
 @Composable
 fun HomeHero(vm: MainViewModel, open: Boolean, onToggle: () -> Unit, onOpenHome: (Int) -> Unit) {
     val ctx = LocalContext.current
     val pal = LocalPalette.current
     val mode by vm.settings.heroMode.collectAsState()
-    val auto by vm.settings.heroAutoRotate.collectAsState()
     val faceVersion by vm.settings.faceVersion.collectAsState()
     val tasks by vm.tasks.collectAsState()
     val unseen by vm.unseenWatchItems.collectAsState()
     val cash by vm.cashNow.collectAsState()
-    val lowRam = remember { (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true }
     val face by produceState(Pair(false, null as Bitmap?), faceVersion) { value = Pair(true, withContext(Dispatchers.IO) { CharacterStore.load(ctx) }) }
-    var failed by remember(faceVersion, mode) { mutableStateOf(false) }
-    val full = (LocalConfiguration.current.screenHeightDp * 0.36f).coerceIn(230f, 340f).dp
+    var failed by remember(mode) { mutableStateOf(false) }
+    val full = (LocalConfiguration.current.screenWidthDp * 9f / 16f).dp // the video is 16:9, shown at the full width
     val shown by animateDpAsState(if (open) full else 0.dp, tween(280), label = "heroHeight")
     if (mode == "off") return
-    val live = mode == "3d" && !lowRam && !failed
 
     Box(Modifier.fillMaxWidth().height(shown).clipToBounds()) {
-        Box(Modifier.fillMaxWidth().height(full).background(Brush.verticalGradient(listOf(pal.bg1, pal.bg0)))) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawCircle(Brush.radialGradient(listOf(pal.glowA.copy(alpha = 0.22f), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 0.55f), radius = size.minDimension * 0.75f), radius = size.minDimension * 0.75f, center = Offset(size.width * 0.5f, size.height * 0.55f))
-            }
-            if (face.first) {
-                if (live) HologramScene(face.second, faceVersion, auto, active = shown > 12.dp, modifier = Modifier.fillMaxSize(), onFailure = { failed = true })
-                else HoloPortrait(face.second, Modifier.fillMaxSize())
-            }
-            Row(Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                RawText("LIFE EASY", style = MaterialTheme.typography.labelLarge.copy(color = pal.glowA))
-                RawText("  ·  Sahachor", style = MaterialTheme.typography.labelMedium.copy(color = Color(0xB3FFFFFF)))
-            }
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Color(0x33000000)).clickable { onToggle() }.padding(horizontal = 12.dp, vertical = 4.dp)) { Text("▴", color = Color.White) }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, pal.bg0))))
+        Box(Modifier.fillMaxWidth().height(full).background(Color(0xFF03101E))) {
+            if (mode == "video" && !failed) LoopVideo(active = shown > 12.dp, modifier = Modifier.fillMaxSize(), onFailure = { failed = true })
+            else if (face.first) HoloPortrait(face.second, Modifier.fillMaxSize())
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Color(0x66000000)).clickable { onToggle() }.padding(horizontal = 12.dp, vertical = 4.dp)) { Text("▴", color = Color.White) }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp).background(Brush.verticalGradient(listOf(Color.Transparent, pal.bg0))))
             Row(Modifier.align(Alignment.BottomCenter).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HeroChip("📋 কাজ: ${tasks.count { !it.done }}") { onOpenHome(1) }
                 HeroChip("🔔 আপডেট: ${unseen.size}") { onOpenHome(0) }

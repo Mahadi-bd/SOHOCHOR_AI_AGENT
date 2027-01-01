@@ -51,10 +51,10 @@ class MainActivity : FragmentActivity() {
             val lang by app.settings.language.collectAsState()
             LaunchedEffect(lang) { if (Translator.current != lang) Translator.setLanguage(lang) }
             val layoutDir = if (Languages.byCode(lang).rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            val look = when (mode) { "light" -> "light"; "grove" -> "grove"; "system" -> if (isSystemInDarkTheme()) "neon" else "light"; else -> "neon" } // "neon" and the old "dark" both mean the neon look
-            val scheme = when (look) { "light" -> lightColorScheme(); "grove" -> groveScheme(); else -> neonScheme() }
-            CompositionLocalProvider(LocalPalette provides (if (look == "grove") grovePalette else neonPalette), LocalLayoutDirection provides layoutDir) {
-            MaterialTheme(colorScheme = scheme) {
+            val look = when (mode) { "light" -> "light"; "grove" -> "grove"; "neon", "dark" -> "neon"; "system" -> if (isSystemInDarkTheme()) "obsidian" else "light"; else -> "obsidian" }
+            val scheme = when (look) { "light" -> lightColorScheme(); "grove" -> groveScheme(); "neon" -> neonScheme(); else -> obsidianScheme() }
+            CompositionLocalProvider(LocalPalette provides (when (look) { "grove" -> grovePalette; "neon" -> neonPalette; else -> obsidianPalette }), LocalLayoutDirection provides layoutDir) {
+            MaterialTheme(colorScheme = scheme, typography = appTypography(), shapes = appShapes) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     val vm: MainViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
@@ -105,11 +105,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
                             }
-                            if (!onboarding) NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0), containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
-                                listOf("💬" to "চ্যাট", "🏠" to "হোম", "📄" to "ডকুমেন্ট", "🔒" to "ভল্ট", "⚙️" to "সেটিংস").forEachIndexed { i, (icon, label) ->
-                                    NavigationBarItem(selected = tab == i || (i == 4 && tab == 5), onClick = { tab = i }, icon = { Text(icon) }, label = { Text(label) })
-                                }
-                            }
+                            if (!onboarding) GlassDock(if (tab == 5) 4 else tab) { tab = it }
                         }
                     }
                     }

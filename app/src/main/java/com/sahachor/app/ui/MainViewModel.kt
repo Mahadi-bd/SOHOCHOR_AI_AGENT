@@ -383,13 +383,15 @@ class MainViewModel(private val app: SahachorApp) : ViewModel() {
             val r = withContext(Dispatchers.IO) { try { FaceCrop.fromUri(app, uri)?.also { CharacterStore.save(app, it.first) } } catch (e: Exception) { null } }
             if (r == null) { _characterMessage.value = "ছবিটা খোলা যায়নি। অন্য একটা ছবি বাছুন।"; return@launch }
             app.settings.bumpFace()
-            _characterMessage.value = if (r.second) "✅ আপনার ছবি ক্যারেক্টারের মুখে বসানো হয়েছে।" else "ছবিতে মুখ খুঁজে পাইনি, তাই মাঝখান থেকে নেওয়া হয়েছে। মুখ সোজা সামনে থাকা সেলফি দিলে সবচেয়ে ভালো হয়।"
+            app.settings.setHeroMode("photo")
+            _characterMessage.value = if (r.second) "✅ আপনার ছবির হলোগ্রাম চালু হয়েছে।" else "ছবিতে মুখ খুঁজে পাইনি, তাই মাঝখান থেকে নেওয়া হয়েছে। মুখ সোজা সামনে থাকা সেলফি দিলে সবচেয়ে ভালো হয়।"
         }
     }
 
     fun resetCharacter() {
         CharacterStore.clear(app)
         app.settings.bumpFace()
+        app.settings.setHeroMode("video")
         _characterMessage.value = "মূল চেহারা ফিরে এসেছে।"
     }
 

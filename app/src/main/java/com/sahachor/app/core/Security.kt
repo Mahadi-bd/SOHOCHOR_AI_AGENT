@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class AppSettings(ctx: Context) {
     private val prefs = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    val themeMode = MutableStateFlow(prefs.getString("theme", "neon") ?: "neon") // neon | light | system (old value "dark" also means neon)
+    val themeMode = MutableStateFlow(prefs.getString("theme2", "obsidian") ?: "obsidian") // obsidian | neon | grove | light | system
     val docTheme = MutableStateFlow(prefs.getString("doc_theme", "auto") ?: "auto")    // auto | blue | green | ...
     val appLock = MutableStateFlow(prefs.getBoolean("app_lock", false))
     val secureScreen = MutableStateFlow(prefs.getBoolean("secure_screen", false))
@@ -22,7 +22,7 @@ class AppSettings(ctx: Context) {
     val language = MutableStateFlow(prefs.getString("app_language", "bn") ?: "bn")
     val tickerEnabled = MutableStateFlow(prefs.getBoolean("ticker_enabled", true))   // moving news strip at the top of the app
     val popupEnabled = MutableStateFlow(prefs.getBoolean("popup_enabled", false))   // pop-up window for new finds
-    val heroMode = MutableStateFlow(prefs.getString("hero_mode", "3d") ?: "3d")            // 3d | light | off
+    val heroMode = MutableStateFlow(when (prefs.getString("hero_mode", "video")) { "off" -> "off"; "photo", "light" -> "photo"; else -> "video" }) // video | photo | off
     val heroAutoRotate = MutableStateFlow(prefs.getBoolean("hero_auto_rotate", true))
     val faceVersion = MutableStateFlow(prefs.getInt("face_version", 0))                    // changes when the character photo changes
     val financeBook = MutableStateFlow(prefs.getLong("finance_book", 1L))
@@ -31,7 +31,7 @@ class AppSettings(ctx: Context) {
     val speakReplies = MutableStateFlow(prefs.getBoolean("speak_replies", false))     // read answers aloud
     val voiceLang = MutableStateFlow(prefs.getString("voice_lang2", "auto") ?: "auto") // auto (follow the app language) or a language tag such as bn-BD
 
-    fun setThemeMode(v: String) { prefs.edit().putString("theme", v).apply(); themeMode.value = v }
+    fun setThemeMode(v: String) { prefs.edit().putString("theme2", v).apply(); themeMode.value = v }
     fun setDocTheme(v: String) { prefs.edit().putString("doc_theme", v).apply(); docTheme.value = v }
     fun setAppLock(v: Boolean) { prefs.edit().putBoolean("app_lock", v).apply(); appLock.value = v }
     fun setAgentRole(v: String) { prefs.edit().putString("agent_role", v).apply(); agentRole.value = v }

@@ -241,7 +241,6 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
     val custom by s.customInstructions.collectAsState()
     val lang by s.language.collectAsState()
     val heroMode by s.heroMode.collectAsState()
-    val heroAuto by s.heroAutoRotate.collectAsState()
     val faceV by s.faceVersion.collectAsState()
     val charMsg by vm.characterMessage.collectAsState()
     val hasPhoto = remember(faceV) { CharacterStore.has(ctx) }
@@ -257,7 +256,7 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
     LaunchedEffect(Unit) { vm.refreshKeys() }
     fun toggle(key: String) { openGroup = if (openGroup == key) "" else key }
-    val themeLabel = mapOf("neon" to "নিওন", "grove" to "গ্রিন-অরেঞ্জ", "dark" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম")[themeMode] ?: "নিওন"
+    val themeLabel = mapOf("obsidian" to "অবসিডিয়ান (এমারেল্ড)", "neon" to "নিওন", "grove" to "গ্রিন-অরেঞ্জ", "dark" to "নিওন", "light" to "হালকা", "system" to "সিস্টেম")[themeMode] ?: "অবসিডিয়ান (এমারেল্ড)"
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("⚙ সেটিংস", style = MaterialTheme.typography.headlineSmall)
@@ -274,13 +273,12 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
             Text("Bengali and English are built in. Other languages are translated once with your AI key and saved on this phone. Chose the wrong language by mistake? Open Settings → Language and pick English.", style = MaterialTheme.typography.bodySmall)
         }
 
-        SettingsGroup("🎭", "হোম ক্যারেক্টার", "মোড: ${when (heroMode) { "off" -> "বন্ধ"; "light" -> "হালকা হলোগ্রাম"; else -> "লাইভ 3D হলোগ্রাম" }} · ছবি: ${if (hasPhoto) "আপনার" else "মূল"}", openGroup == "hero", { toggle("hero") }) {
-            ChoiceDropdown("হোমের উপরের অংশ", listOf("3d" to "লাইভ 3D হলোগ্রাম", "light" to "হালকা হলোগ্রাম", "off" to "বন্ধ"), heroMode) { s.setHeroMode(it) }
-            SwitchRow("নিজে নিজে ঘুরবে", "ছোঁয়া না দিলে ক্যারেক্টার ধীরে ঘুরবে। আঙুলে ঘুরিয়ে আর দুই আঙুলে জুম করা যায়।", heroAuto) { s.setHeroAutoRotate(it) }
+        SettingsGroup("🎭", "হোম ক্যারেক্টার", "মোড: ${when (heroMode) { "off" -> "বন্ধ"; "photo" -> "আমার ছবির হলোগ্রাম"; else -> "LIFE EASY হলোগ্রাম (ভিডিও)" }} · ছবি: ${if (hasPhoto) "আপনার" else "মূল"}", openGroup == "hero", { toggle("hero") }) {
+            ChoiceDropdown("হোমের উপরের অংশ", listOf("video" to "LIFE EASY হলোগ্রাম (ভিডিও)", "photo" to "আমার ছবির হলোগ্রাম", "off" to "বন্ধ"), heroMode) { s.setHeroMode(it) }
             OutlinedButton(onClick = { facePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("📷 আমার ছবি বাছুন") }
             if (hasPhoto) OutlinedButton(onClick = { vm.resetCharacter() }) { Text("মূল চেহারা ফিরিয়ে আনুন") }
             charMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Text("ছবি শুধু এই ফোনে থাকে, কোথাও যায় না। মুখ সোজা সামনে থাকা ভালো আলোর সেলফি দিলে সবচেয়ে ভালো দেখায়। কম র‍্যামের ফোনে নিজে থেকেই হালকা হলোগ্রাম চলে।", style = MaterialTheme.typography.bodySmall)
+            Text("ছবি শুধু এই ফোনে থাকে, কোথাও যায় না। “আমার ছবির হলোগ্রাম” বাছলে আপনার ছবি সায়ান হলোগ্রামের মতো ঘুরন্ত রিং আর স্ক্যান-লাইনসহ দেখাবে। মুখ সোজা সামনে থাকা ভালো আলোর সেলফি দিলে সবচেয়ে ভালো দেখায়।", style = MaterialTheme.typography.bodySmall)
         }
 
         SettingsGroup("💼", "ভূমিকা ও ভাষাভঙ্গি", (Persona.roles.firstOrNull { it.id == role }?.label ?: "") + " · " + (Persona.tones.firstOrNull { it.id == tone }?.label ?: ""), openGroup == "persona", { toggle("persona") }) {
@@ -306,7 +304,7 @@ fun SettingsScreen(vm: MainViewModel, onAddKey: () -> Unit, onOpenMemory: () -> 
         }
 
         SettingsGroup("🎨", "চেহারা ও ডকুমেন্ট", "থিম: $themeLabel · ডকুমেন্ট রং: ${if (docTheme == "auto") "অটো" else (paletteLabels[docTheme] ?: docTheme)}", openGroup == "look", { toggle("look") }) {
-            ChoiceDropdown("অ্যাপের থিম", listOf("neon" to "নিওন", "grove" to "গ্রিন-অরেঞ্জ", "light" to "হালকা", "system" to "সিস্টেম"), if (themeMode == "dark") "neon" else themeMode) { s.setThemeMode(it) }
+            ChoiceDropdown("অ্যাপের থিম", listOf("obsidian" to "অবসিডিয়ান (এমারেল্ড)", "neon" to "নিওন", "grove" to "গ্রিন-অরেঞ্জ", "light" to "হালকা", "system" to "সিস্টেম"), if (themeMode == "dark") "neon" else themeMode) { s.setThemeMode(it) }
             ChoiceDropdown("ডকুমেন্টের রং (PDF, Word, স্লাইড)", listOf("auto" to "অটো") + Palette.names.map { it to (paletteLabels[it] ?: it) }, docTheme) { s.setDocTheme(it) }
         }
 
