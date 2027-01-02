@@ -73,20 +73,26 @@ fun HomeHero(vm: MainViewModel, open: Boolean, onToggle: () -> Unit, onOpenHome:
     val cash by vm.cashNow.collectAsState()
     val face by produceState(Pair(false, null as Bitmap?), faceVersion) { value = Pair(true, withContext(Dispatchers.IO) { CharacterStore.load(ctx) }) }
     var failed by remember(mode) { mutableStateOf(false) }
-    val full = (LocalConfiguration.current.screenWidthDp * 9f / 16f).dp // the video is 16:9, shown at the full width
+    val videoH = (LocalConfiguration.current.screenWidthDp * 9f / 16f).dp // the video is 16:9, shown at the full width
+    val chipsH = 50.dp
+    val full = videoH + chipsH
     val shown by animateDpAsState(if (open) full else 0.dp, tween(280), label = "heroHeight")
     if (mode == "off") return
 
     Box(Modifier.fillMaxWidth().height(shown).clipToBounds()) {
-        Box(Modifier.fillMaxWidth().height(full).background(Color(0xFF03101E))) {
-            if (mode == "video" && !failed) LoopVideo(active = shown > 12.dp, modifier = Modifier.fillMaxSize(), onFailure = { failed = true })
-            else if (face.first) HoloPortrait(face.second, Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Color(0x66000000)).clickable { onToggle() }.padding(horizontal = 12.dp, vertical = 4.dp)) { Text("▴", color = Color.White) }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp).background(Brush.verticalGradient(listOf(Color.Transparent, pal.bg0))))
-            Row(Modifier.align(Alignment.BottomCenter).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroChip("📋 কাজ: ${tasks.count { !it.done }}") { onOpenHome(1) }
-                HeroChip("🔔 আপডেট: ${unseen.size}") { onOpenHome(0) }
-                HeroChip("💰 নগদ ${Money.format(cash ?: 0L)}") { onOpenHome(3) }
+        Column(Modifier.fillMaxWidth().height(full).background(Color(0xFF03101E))) {
+            Box(Modifier.fillMaxWidth().height(videoH)) {
+                if (mode == "video" && !failed) LoopVideo(active = shown > 12.dp, modifier = Modifier.fillMaxSize(), onFailure = { failed = true })
+                else if (face.first) HoloPortrait(face.second, Modifier.fillMaxSize())
+            }
+            // the chips sit below the picture so they never cover it
+            Row(Modifier.fillMaxWidth().height(chipsH).background(pal.bg0).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroChip("📋 কাজ: ${tasks.count { !it.done }}") { onOpenHome(1) }
+                    HeroChip("🔔 আপডেট: ${unseen.size}") { onOpenHome(0) }
+                    HeroChip("💰 নগদ ${Money.format(cash ?: 0L)}") { onOpenHome(3) }
+                }
+                Box(Modifier.padding(start = 8.dp).clip(CircleShape).background(Color(0x22FFFFFF)).clickable { onToggle() }.padding(horizontal = 14.dp, vertical = 6.dp)) { Text("▴", color = Color.White) }
             }
         }
     }
